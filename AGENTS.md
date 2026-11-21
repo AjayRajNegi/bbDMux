@@ -1,0 +1,1 @@
+Read ./docs/architecture.md to understand the project. 
