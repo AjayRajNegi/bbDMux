@@ -1,19 +1,10 @@
 {
-  "extends": "@repo/typescript-config/react-library.json",
+  "extends": "@bbdmux/tsconfig/library.json",
   "compilerOptions": {
-    "outDir": "dist",
-    "rootDir": ".",
-    "strictNullChecks": true,
     "paths": {
       "@/*": ["./*"]
     }
   },
-  "include": [
-    "**/*.ts",
-    "**/*.tsx"
-  ],
-  "exclude": [
-    "node_modules",
-    "dist"
-  ]
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["node_modules", "dist"]
 }
