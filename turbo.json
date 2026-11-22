@@ -2,6 +2,26 @@
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "tui",
   "globalEnv": ["NODE_ENV"],
+  "globalPassThroughEnv": [
+    "LOG_LEVEL",
+    "AWS_REGION",
+    "AWS_ENDPOINT_URL",
+    "DATABASE_URL",
+    "PORT",
+    "RAW_BUCKET",
+    "CORS_ALLOWED_ORIGINS",
+    "CDN_BASE_URL",
+    "COGNITO_USER_POOL_ID",
+    "COGNITO_CLIENT_ID",
+    "SQS_QUEUE_URL",
+    "DELIVERY_BUCKET",
+    "DELIVERY_ENDPOINT",
+    "DELIVERY_REGION",
+    "DELIVERY_ACCESS_KEY_ID",
+    "DELIVERY_SECRET_ACCESS_KEY",
+    "WORK_DIR",
+    "MAX_DURATION_SECONDS"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -14,7 +34,8 @@
     },
     "dev": {
       "cache": false,
-      "persistent": true
+      "persistent": true,
+      "passThroughEnv": ["NEXT_PUBLIC_API_BASE_URL", "NEXT_PUBLIC_CDN_BASE_URL"]
     },
     "clean": {
       "cache": false

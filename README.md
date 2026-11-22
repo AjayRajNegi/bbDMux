@@ -38,3 +38,22 @@ at TypeScript source and consumers compile it, so there is no build step.
 | `bun lint:ci` | Run Biome in CI mode |
 | `bun format` | Format and apply safe Biome fixes |
 | `bun clean` | Remove workspace build output |
+
+## Environment
+
+Copy the example file for the service you are running:
+
+```sh
+cp services/api/.env.example services/api/.env
+cp services/worker/.env.example services/worker/.env
+cp apps/web/.env.example apps/web/.env.local
+```
+
+Services load `.env` with Node's built-in `--env-file` flag; there is no
+`dotenv` dependency. On ECS, variables are injected directly. Next.js loads
+`apps/web/.env.local` automatically.
+
+`NEXT_PUBLIC_*` values are baked into the static bundle at build time, so set
+them when running `bun build`. `AWS_ENDPOINT_URL` points S3 and SQS at
+LocalStack with path-style addressing locally; leave it unset in production.
+The worker's `DELIVERY_*` variables describe the separate R2 delivery store.

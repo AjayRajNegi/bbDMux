@@ -4,4 +4,5 @@
  * Configuration loading and other helpers that depend on Node built-ins live
  * here so the main entry stays safe to import from the browser.
  */
-export {};
+export * from "./aws";
+export * from "./config";
