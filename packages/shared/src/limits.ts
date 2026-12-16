@@ -16,5 +16,8 @@ export const PRESIGN_TTL_SECONDS = 15 * 60;
 export const TITLE_MIN_LENGTH = 1;
 export const TITLE_MAX_LENGTH = 100;
 
-/** Longest source duration the worker accepts, in seconds. */
-export const MAX_DURATION_SECONDS = 5 * 60;
+/**
+ * Default longest source duration the worker accepts, in seconds. The worker
+ * can override it with the `MAX_DURATION_SECONDS` environment variable.
+ */
+export const DEFAULT_MAX_DURATION_SECONDS = 5 * 60;

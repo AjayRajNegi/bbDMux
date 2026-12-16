@@ -1,6 +1,6 @@
 # bbDMux — Technical Design Document
 
-*Phase 1: happy-path upload → transcode → HLS streaming · Draft v0.1 · 20 Nov 2026*
+*Phase 1: happy-path upload → transcode → HLS streaming · Draft v0.2 · 16 Dec 2026*
 
 ## 1. Overview
 
@@ -96,7 +96,18 @@ R2 hls bucket ──▶ Cloudflare CDN (cdn.<domain>) ──▶ hls.js player
 
 **ADR-3: Raw originals in S3, HLS output in R2 behind Cloudflare.** Ingest and processing are AWS-native (presigned multipart, S3 events, SQS, IAM). Delivery is egress-dominated, and R2 charges no egress fees and sits behind Cloudflare’s CDN with a custom domain. Cloudflare’s self-serve terms also restrict proxying large amounts of video from non-Cloudflare origins, while R2-backed delivery is the intended path (check current terms). Splitting the buckets also means the raw originals are never publicly reachable. Alternative if we want an all-AWS setup: S3 plus CloudFront with origin access control; the playback URL is the only thing that changes for clients.
 
-**ADR-4: Fargate worker that scales to zero.** The worker is a long-polling service on ECS Fargate, scaled by queue depth with step scaling (0 ↔ 1 task). EventBridge Pipes with `RunTask` would give literal one-task-per-video, but Pipes deletes the message when the task is started, not when it succeeds, which loses retry semantics. Trade-off: CloudWatch SQS metrics lag by a minute or more, so the first job after idle has a cold start of a few minutes. Acceptable for a learning project.
+*Cost at paper scale (approximate list prices, us-east-1; verify current pricing).* Transcoding compute is the same in both options because the worker runs on AWS either way. The differences are:
+
+| Cost line | All-AWS (S3 + CloudFront) | S3 + R2 + Cloudflare (chosen) |
+| --- | --- | --- |
+| Worker → delivery store, ≈ 15 PB/month of renditions | Free (same region) | AWS internet egress, ≈ $0.05/GB at the top tier ≈ **$0.75M/month** |
+| Rendition storage, growing ≈ 15 PB/month | S3 Standard ≈ $0.021/GB-month | R2 ≈ $0.015/GB-month, about $0.006/GB-month cheaper |
+| CDN origin fetches | Free (S3 → CloudFront) | No egress fee; Class B operations on cache misses only |
+| Viewer delivery, ≈ 1.6 EB/month | ≈ $0.02/GB list ≈ $32M/month; negotiated at this volume | Not public at this volume; enterprise contract |
+
+The storage saving grows by about $90K/month for each month of stored renditions, so it overtakes the fixed AWS → R2 transfer cost after about 8 months. From then on S3 + R2 is cheaper on processing and storage. Viewer delivery is still roughly ten times all the other lines combined, even after a year of stored renditions, and is negotiated with either CDN at this volume, so it decides the real bill. Platforms at this scale usually end up running their own CDN with ISP peering. Two levers make the split cheaper still: Cloudflare Interconnect or Direct Connect for the AWS → R2 path (about $0.02/GB), and moving cold renditions to infrequent-access tiers on either side.
+
+**ADR-4: Fargate worker that scales to zero.** The worker is a long-polling service on ECS Fargate, scaled by queue depth with step scaling (0 ↔ 1 task). The scaling metric is the sum `ApproximateNumberOfMessagesVisible + ApproximateNumberOfMessagesNotVisible`, computed with CloudWatch metric math. Visible messages alone are not enough: once the worker receives a message it becomes invisible, the visible count drops to 0, and scale-in would stop the task in the middle of a transcode. The message would then reappear, hit the same scale-in, and reach the DLQ after 3 receives. Counting in-flight messages keeps the task alive until the job is deleted. EventBridge Pipes with `RunTask` would give literal one-task-per-video, but Pipes deletes the message when the task is started, not when it succeeds, which loses retry semantics. Trade-off: CloudWatch SQS metrics lag by a minute or more, so the first job after idle has a cold start of a few minutes. Acceptable for a learning project.
 
 **ADR-5: Cognito for auth.** Authentication is not the learning focus of this project. Cognito issues JWTs (PKCE flow from the browser); the API verifies them against the pool’s JWKS and upserts a `users` row on first request. It can be swapped for a hand-rolled auth later without touching the rest of the pipeline.
 
@@ -185,7 +196,7 @@ A `READY` video is never moved backwards. Because transitions are conditional up
 
 **Per-message steps**
 
-1. Parse the S3 event (the `Records` array; object keys are URL-encoded). Extract `videoId` from `raw/{videoId}/source`. Ignore any other key.
+1. Parse the S3 event (the `Records` array; object keys are URL-encoded, with spaces as `+`). Extract `videoId` from `raw/{videoId}/source`. Acknowledge and ignore any other key, and the one-off `s3:TestEvent` message S3 sends when the notification is configured, which has no `Records`.
 2. Conditionally set `PROCESSING`. If the video is already `READY`, acknowledge and exit (idempotency).
 3. Download the source to local ephemeral storage.
 4. `ffprobe`: require a video stream, record dimensions, duration and whether audio exists; reject files over a maximum duration (for example 5 minutes).
@@ -263,7 +274,7 @@ hls/{videoId}/{rung}/seg_00000.m4s
 | --- | --- |
 | VPC, 2 AZs | Public subnets for Fargate tasks (public IPs, tight security groups, no NAT gateway to save cost); isolated private subnets for RDS; free S3 gateway endpoint |
 | ECR | Repositories for `api` and `worker` images |
-| ECS cluster (Fargate) | `api` service (0.25 vCPU, 0.5 GB, 1 task) behind an ALB; `worker` service (1 vCPU, 2 GB) with step scaling on SQS depth |
+| ECS cluster (Fargate) | `api` service (0.25 vCPU, 0.5 GB, 1 task) behind an ALB; `worker` service (1 vCPU, 2 GB) with step scaling (0 ↔ 1) on visible + in-flight SQS messages (ADR-4) |
 | ALB | HTTPS with an ACM certificate for `api.<domain>`, health check on `/healthz` |
 | RDS PostgreSQL 16 | `db.t4g.micro`, single AZ, private subnets, credentials in Secrets Manager |
 | S3 raw bucket | CORS, lifecycle rules, `ObjectCreated` notification to SQS with prefix `raw/` |
@@ -276,6 +287,13 @@ hls/{videoId}/{rung}/seg_00000.m4s
 
 **Terraform:** one repo, modules for `network`, `data`, `storage`, `queue`, `compute`, `auth` and `edge`; remote state in S3 with locking; variables for region, domain and environment. Both the `aws` and `cloudflare` providers are used, so ACM validation records are created in Cloudflare DNS from the same plan.
 
+Environments:
+
+- `prod`: the full stack.
+- `dev` and `test`: only `storage` and `queue`, plus an R2 bucket for delivery. These hold a raw bucket with its CORS, lifecycle and `raw/` event notification, the transcode queue and DLQ, and IAM. They are created early (Module 1) because local development runs against them, and they cost close to nothing when idle.
+
+Resource names carry the environment, for example `bbdmux-dev-raw` and `bbdmux-dev-transcode-jobs`.
+
 **Repository layout**
 
 ```
@@ -285,18 +303,22 @@ bbdmux/
   services/worker/     SQS consumer + ffmpeg
   packages/shared/     zod schemas, ladder config, key helpers
   infra/terraform/     modules + environments
-  docker-compose.yml   Postgres + LocalStack (S3, SQS)
+  docker-compose.yml   Postgres only
   .github/workflows/
 ```
 
-**Local development:** `docker-compose` with Postgres and LocalStack. The entire pipeline up to R2 runs locally; for R2 use a second LocalStack bucket or MinIO and the same S3 client code with a configurable endpoint.
+**Local development:** no AWS emulator. Postgres runs in `docker-compose`. The API, the worker (with ffmpeg installed on the host) and the web app run on the host. They talk to the real `dev` environment: an S3 raw bucket, SQS, and an R2 delivery bucket read through its `r2.dev` development URL.
+
+- **Why real AWS:** the pipeline's key behaviours are cloud behaviours: browser uploads to presigned multipart URLs, CORS, and S3 `ObjectCreated` events reaching SQS. Emulators either need an account (LocalStack) or cannot produce S3 → SQS events (MinIO with ElasticMQ). Exercising the real thing from day one also removes a class of "works locally" surprises.
+- **Credentials:** a named AWS profile (`AWS_PROFILE`, ideally IAM Identity Center/SSO), never long-lived keys in `.env`. R2 uses a scoped R2 API token. The S3 SDK needs no endpoint override.
+- **Trade-offs:** you need internet access and an AWS account to run the pipeline. Each developer needs their own `dev` stack, because two workers on one queue would steal each other's jobs. Leftover objects are cleaned up by the same lifecycle rules as production.
 
 **CI/CD (GitHub Actions, AWS access via OIDC with no long-lived keys)**
 
-- Pull request: lint, type-check, unit tests, integration tests (§12), `terraform fmt`, `validate` and `plan`.
+- Pull request: lint, type-check, unit tests, integration tests (§12) against the `test` environment through a read/write role scoped to it, `terraform fmt`, `validate` and `plan`.
 - Main branch: build and push images to ECR, `terraform apply` behind a manual approval, run database migrations as a one-off ECS task, force a new ECS deployment, deploy the web app to Cloudflare Pages.
 
-**Cost guardrails:** left running 24×7, expect roughly $40–70/month, dominated by the ALB, RDS and the API task (rough estimate; verify in the AWS pricing calculator and your free-tier or credit status). The worker scales to zero. Use `terraform destroy` for the AWS stack during idle weeks, and set the Budgets alarm at an amount you’re comfortable with.
+**Cost guardrails:** left running 24×7, expect roughly $40–70/month, dominated by the ALB, RDS and the API task (rough estimate; verify in the AWS pricing calculator and your free-tier or credit status). Include public IPv4 addresses: AWS charges about $3.60/month for each one, which covers the ALB's addresses and every Fargate task's public IP, the price of skipping a NAT gateway. The worker scales to zero. The `dev` and `test` environments (buckets, queues, R2) cost cents per month when idle. Use `terraform destroy` for the AWS stack during idle weeks, and set the Budgets alarm at an amount you’re comfortable with.
 
 ## 12. Testing strategy and build order
 
@@ -304,8 +326,8 @@ Write the failing test first at each milestone.
 
 **Test layers**
 
-- **Unit (pure functions):** part planner (size to parts), ladder selection, S3 event parser (including URL-decoded keys and unknown prefixes), state-transition rules, key builders, ffmpeg argument builder.
-- **Integration:** Testcontainers Postgres plus LocalStack S3 and SQS. API: create then upload parts then complete, asserting row state and S3 object. Worker: run real ffmpeg on a 2-second fixture clip, then assert with `ffprobe` and a playlist parser that the rungs, segment durations, keyframe alignment and master playlist are correct, and that the row ends `READY`.
+- **Unit (pure functions):** part planner (size to parts), ladder selection, S3 event parser (including URL-decoded keys, unknown prefixes and `s3:TestEvent`), state-transition rules, key builders, ffmpeg argument builder.
+- **Integration:** Testcontainers Postgres plus the real `test` environment's S3, SQS and R2 bucket (never `dev`, so a running dev worker cannot consume test messages). Every run writes under a unique video ID and the suite runs serially against the queue. API: create then upload parts then complete, asserting row state and S3 object. Worker: run real ffmpeg on a 2-second fixture clip, then assert with `ffprobe` and a playlist parser that the rungs, segment durations, keyframe alignment and master playlist are correct, and that the row ends `READY`.
 - **Idempotency tests (happy-path edition):** deliver the same S3 event twice; the second run must be a no-op.
 - **Smoke test against real AWS:** a script that uploads a small fixture through the deployed API, polls until `READY`, fetches the master playlist and a segment from the CDN, and asserts status codes, content types and a cache hit on the second request.
 - **Manual check:** play it in the web app and throttle the network in browser dev tools to watch the player switch rungs.
@@ -314,11 +336,11 @@ Write the failing test first at each milestone.
 
 | # | Milestone | Failing tests first | Done when |
 | --- | --- | --- | --- |
-| M0 | Monorepo, docker-compose, CI skeleton | Health check test | Local stack boots; CI green |
-| M1 | API upload flow on LocalStack | Create and complete tests; validation and auth tests | Parts uploaded via presigned URLs produce an S3 object and row |
+| M0 | Monorepo, Postgres in docker-compose, `dev` cloud resources, CI skeleton | Health check test | Local Postgres boots; an object put at `raw/<uuid>/source` in the dev bucket reaches the dev queue; CI green |
+| M1 | API upload flow against the `dev` environment | Create and complete tests; validation and auth tests | Parts uploaded via presigned URLs produce an S3 object and row |
 | M2 | Worker transcode | ffprobe and playlist assertions on fixture | Fixture becomes HLS ladder on disk |
 | M3 | Local end-to-end | Event to SQS to worker to `READY` | Full pipeline passes locally |
-| M4 | Terraform baseline | `plan` clean | VPC, S3, SQS, RDS, ECR, Cognito exist |
+| M4 | Terraform `prod` baseline | `plan` clean | VPC, S3, SQS, RDS, ECR, Cognito exist in `prod` |
 | M5 | Deploy API and worker | Smoke test up to `PROCESSING` | Real upload triggers the worker; scale 0 → 1 works |
 | M6 | R2 and Cloudflare delivery | CDN smoke test | Playlist and segments load via `cdn.<domain>` with cache hits |
 | M7 | Next.js UI | Component tests for upload and watch pages | Upload, feed and playback in a browser |
@@ -373,6 +395,17 @@ Write the failing test first at each milestone.
 
 - You own (or will buy) a domain managed in Cloudflare. Without one you can use the R2 development URL, but it is rate-limited and not CDN-cached, which defeats the delivery part of the exercise.
 - Single AWS region, set via a Terraform variable.
-- TypeScript across the monorepo; package manager and test runner (for example pnpm and Vitest) are open.
+- TypeScript across the monorepo with Bun as the package manager and Node 24 as the runtime; the test runner (for example Vitest) is open.
+- Local development and integration tests need an AWS account and a Cloudflare account; see §11.
 - Cognito is acceptable for auth; swapping it later is isolated to the API’s auth middleware and the web sign-in flow.
 - Maximum duration for a single upload is enforced at 5 minutes in the worker; adjust if you want longer clips within the 20 MiB cap.
+
+## 16. Revision history
+
+**v0.2 (16 Dec 2026)**
+
+- **Worker scale-in fix (ADR-4).** Scaling uses visible + in-flight SQS messages, so a running transcode is never scaled in.
+- **Delivery storage stays split (ADR-3).** Added the paper-scale cost comparison: S3 + R2 pays an AWS egress cost to move renditions into R2, and the cheaper R2 storage overtakes it after about 8 months. Viewer delivery dominates either way.
+- **No LocalStack (§11).** Local development and integration tests run against real `dev` and `test` cloud environments; only Postgres runs in Docker.
+- **S3 test events (§8, §12).** The worker acknowledges and ignores `s3:TestEvent`.
+- **Cost (§11).** Public IPv4 charges added to the estimate.

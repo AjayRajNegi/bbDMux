@@ -5,7 +5,7 @@
   "globalPassThroughEnv": [
     "LOG_LEVEL",
     "AWS_REGION",
-    "AWS_ENDPOINT_URL",
+    "AWS_PROFILE",
     "DATABASE_URL",
     "PORT",
     "RAW_BUCKET",

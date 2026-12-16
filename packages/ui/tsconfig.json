@@ -2,7 +2,7 @@
   "extends": "@bbdmux/tsconfig/library.json",
   "compilerOptions": {
     "paths": {
-      "@/*": ["./*"]
+      "@bbdmux/ui/*": ["./src/*"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx"],

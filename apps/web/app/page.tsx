@@ -1,7 +1,7 @@
 "use client";
 
 import { MAX_UPLOAD_BYTES, MIB } from "@bbdmux/shared";
-import { Button } from "@bbdmux/ui/components/ui/button";
+import { Button } from "@bbdmux/ui/components/button";
 import { config } from "@/src/config";
 
 export default function Page() {

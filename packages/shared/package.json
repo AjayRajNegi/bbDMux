@@ -9,7 +9,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "clean": "rm -rf .turbo"
   },
   "dependencies": {
@@ -17,6 +17,7 @@
   },
   "devDependencies": {
     "@bbdmux/tsconfig": "workspace:*",
+    "@types/node": "26.4.1",
     "typescript": "7.0.2"
   }
 }

@@ -11,11 +11,11 @@
     "prefix": ""
   },
   "aliases": {
-    "components": "@/components",
-    "utils": "@/lib/utils",
-    "ui": "@/components/ui",
-    "lib": "@/lib",
-    "hooks": "@/hooks"
+    "components": "@bbdmux/ui/components",
+    "utils": "@bbdmux/ui/lib/utils",
+    "hooks": "@bbdmux/ui/hooks",
+    "lib": "@bbdmux/ui/lib",
+    "ui": "@bbdmux/ui/components"
   },
   "iconLibrary": "lucide"
 }

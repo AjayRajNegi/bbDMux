@@ -12,8 +12,8 @@ services/api/       Express API
 services/worker/    SQS consumer + ffmpeg
 packages/shared/    Domain constants, types and pure helpers
 packages/tsconfig/  Shared TypeScript presets
-packages/ui/        shadcn/ui components
-infra/terraform/    Infrastructure as code (Module 6)
+packages/ui/        shadcn/ui components, Tailwind styles and PostCSS config
+infra/terraform/    Infrastructure as code: `dev`/`test` (Task 1.9), `prod` (Module 6)
 docs/               Architecture, implementation plan and tasks
 ```
 
@@ -41,6 +41,10 @@ at TypeScript source and consumers compile it, so there is no build step.
 
 ## Environment
 
+Local development uses Postgres in Docker and real cloud resources for
+everything else: the `dev` S3 raw bucket, SQS queue and R2 delivery bucket
+(Task 1.9, `infra/terraform/environments/dev`). There is no AWS emulator.
+
 Copy the example file for the service you are running:
 
 ```sh
@@ -53,7 +57,11 @@ Services load `.env` with Node's built-in `--env-file` flag; there is no
 `dotenv` dependency. On ECS, variables are injected directly. Next.js loads
 `apps/web/.env.local` automatically.
 
+AWS credentials come from the named profile in `AWS_PROFILE` (use
+`aws sso login`); on ECS the task role is used and `AWS_PROFILE` is unset.
+The worker's `DELIVERY_*` variables describe the separate R2 delivery store,
+which uses an R2 API token rather than IAM. The worker also needs `ffmpeg` and
+`ffprobe` on the host `PATH`.
+
 `NEXT_PUBLIC_*` values are baked into the static bundle at build time, so set
-them when running `bun build`. `AWS_ENDPOINT_URL` points S3 and SQS at
-LocalStack with path-style addressing locally; leave it unset in production.
-The worker's `DELIVERY_*` variables describe the separate R2 delivery store.
+them when running `bun build`.

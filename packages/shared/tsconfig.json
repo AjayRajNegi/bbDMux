@@ -1,4 +1,5 @@
 {
   "extends": "@bbdmux/tsconfig/library.json",
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/node/**"]
 }
