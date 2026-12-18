@@ -1,7 +1,7 @@
 /**
- * Node-only entry point for `@bbdmux/shared`.
- *
- * Configuration loading and other helpers that depend on Node built-ins live
- * here so the main entry stays safe to import from the browser.
+ * Node-only entry point for `@bbdmux/shared`. Code here may use Node built-ins, so
+ * it lives apart from the main entry, which the browser also imports.
  */
 export * from "./config";
+export * from "./lifecycle";
+export * from "./logger";
