@@ -16,6 +16,7 @@ export function rawSourceKey(videoId: string): string {
 }
 
 export function parseVideoIdFromRawKey(key: string): string | null {
+	// biome-ignore lint/suspicious/noUnnecessaryConditions: <suppress>
 	return RAW_SOURCE_KEY.exec(key)?.[1] ?? null;
 }
 
