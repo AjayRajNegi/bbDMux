@@ -1,17 +1,15 @@
 import { DEFAULT_MAX_DURATION_SECONDS } from "@bbdmux/shared";
-import { loadConfig } from "@bbdmux/shared/node";
+import { commonEnvShape, loadConfig } from "@bbdmux/shared/node";
 import { z } from "zod";
 
 const envSchema = z.object({
-	NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-	LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
-	AWS_REGION: z.string().min(1).default("us-east-1"),
-	DATABASE_URL: z.string().min(1),
-
-	SQS_QUEUE_URL: z.string().url(),
+	...commonEnvShape,
+	SQS_QUEUE_URL: z.url(),
 	RAW_BUCKET: z.string().min(1),
+	// The delivery store (R2) is separate from the raw store: its own endpoint, region and
+	// API token, because R2 does not use IAM.
 	DELIVERY_BUCKET: z.string().min(1),
-	DELIVERY_ENDPOINT: z.string().url(),
+	DELIVERY_ENDPOINT: z.url(),
 	DELIVERY_REGION: z.string().min(1).default("auto"),
 	DELIVERY_ACCESS_KEY_ID: z.string().min(1),
 	DELIVERY_SECRET_ACCESS_KEY: z.string().min(1),

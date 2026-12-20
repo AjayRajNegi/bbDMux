@@ -1,0 +1,23 @@
+# Local Postgres only. The API, worker and web app run on the host (bun dev),
+# and S3, SQS and R2 are the real dev resources from infra/terraform/environments/dev.
+name: bbdmux
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: bbdmux
+      POSTGRES_USER: bbdmux
+      POSTGRES_PASSWORD: bbdmux
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username=bbdmux --dbname=bbdmux"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+volumes:
+  postgres-data:

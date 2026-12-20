@@ -4,16 +4,37 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "tsx watch --env-file=.env src/main.ts",
+    "build": "tsup",
+    "start": "node --env-file-if-exists=.env dist/main.js",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist .turbo"
   },
+  "tsup": {
+    "entry": [
+      "src/main.ts"
+    ],
+    "format": [
+      "esm"
+    ],
+    "target": "node24",
+    "platform": "node",
+    "noExternal": [
+      "@bbdmux/shared"
+    ],
+    "sourcemap": true,
+    "clean": true
+  },
   "dependencies": {
     "@bbdmux/shared": "workspace:*",
+    "pino": "^10.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@bbdmux/tsconfig": "workspace:*",
     "@types/node": "26.4.1",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.16",
     "typescript": "7.0.2"
   }
 }

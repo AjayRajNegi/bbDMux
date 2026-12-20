@@ -14,7 +14,6 @@
       "!**/dist",
       "!**/.turbo",
       "!infra/**/.terraform",
-      "!apps/web/public",
       "!**/*.md",
       "!**/bun.lock"
     ]
@@ -24,8 +23,7 @@
     "indentStyle": "tab",
     "indentWidth": 2,
     "lineWidth": 100,
-    "lineEnding": "lf",
-    "useEditorconfig": true
+    "lineEnding": "lf"
   },
   "javascript": {
     "formatter": {
@@ -37,14 +35,14 @@
       "bracketSpacing": true
     }
   },
+  "json": {
+    "formatter": {
+      "indentStyle": "space"
+    }
+  },
   "css": {
     "parser": {
       "tailwindDirectives": true
-    }
-  },
-  "markdown": {
-    "formatter": {
-      "enabled": false
     }
   },
   "linter": {
@@ -53,10 +51,20 @@
       "preset": "recommended",
       "style": {
         "useImportType": "error",
-        "useExportType": "error"
+        "useExportType": "error",
+        "noNonNullAssertion": "error",
+        "noParameterAssign": "error"
+      },
+      "suspicious": {
+        "noExplicitAny": "error",
+        "noEvolvingTypes": "error",
+        "noUnnecessaryConditions": "error"
       },
       "nursery": {
-        "noFloatingPromises": "error"
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "useAwaitThenable": "error",
+        "useExhaustiveSwitchCases": "error"
       }
     }
   },

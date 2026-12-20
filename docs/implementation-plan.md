@@ -16,8 +16,8 @@ Every task uses the same five sections:
 
 | # | Module | Scope | Status |
 | --- | --- | --- | --- |
-| 1 | Foundation and local environment | Monorepo, TypeScript, Biome, shared package, config, service skeletons, local Postgres, `dev` cloud resources (S3, SQS, R2), baseline CI | Detailed below |
-| 2 | Data layer | Schema and migrations, DB client, repositories, status transitions | Pending |
+| 1 | Foundation and local environment | Monorepo, TypeScript, Biome, shared package, config, service skeletons, local Postgres, `dev` cloud resources (S3, SQS, R2), baseline CI | Done (tasks `docs/tasks/T-1.*`) |
+| 2 | Data layer | Test runner, schema and migrations (Prisma), DB client, repositories, status transitions | Detailed below |
 | 3 | API core and auth | App structure, error model, validation, Cognito JWT middleware, user upsert, rate limiting, CORS | Pending |
 | 4 | Upload and video API | Presigned multipart creation, completion, video read and feed endpoints | Pending |
 | 5 | Transcoding worker | SQS consumer, S3 event parsing, probe, ffmpeg builder, HLS packaging, publishing, status updates | Pending |
@@ -40,3 +40,26 @@ Module 1 is complete when, from a clean clone, all of the following work:
 5. `curl localhost:3000/healthz` returns 200, and the web placeholder pages render.
 6. Stopping `bun dev` with Ctrl+C shuts the API and worker down cleanly.
 7. The CI workflow is green on a pull request.
+
+### Module 2 tasks
+
+| Task | Title | Depends on |
+| --- | --- | --- |
+| [2.1](tasks/T-2.1.md) | Test runner (Vitest) and testing conventions | Module 1 |
+| [2.2](tasks/T-2.2.md) | Database package, Prisma schema and initial migration | 2.1 |
+| [2.3](tasks/T-2.3.md) | Database client, service wiring and integration test harness | 2.2 |
+| [2.4](tasks/T-2.4.md) | Users and videos repositories | 2.3 |
+| [2.5](tasks/T-2.5.md) | Video status state machine | 2.4 |
+
+Stack decisions for this module: Prisma 7 (stable, not the 8.x release candidates) with the `pg` driver adapter for data access and migrations, Vitest for tests, and Testcontainers for Postgres in integration tests.
+
+### Module 2 completion checklist
+
+Module 2 is complete when, from a clean clone with Docker running, all of the following work:
+
+1. `bun run test` passes without Docker, network or cloud access.
+2. `bun db:up && bun db:migrate` creates the schema from TDD §7, and a second `bun db:migrate` is a no-op.
+3. `bun run test:integration` starts its own Postgres 16 container and passes.
+4. `bun dev` starts the API and the worker connected to the local database, and both exit cleanly on Ctrl+C. With Postgres stopped, both exit at startup with a clear error.
+5. The CI workflow runs typecheck, build, unit tests and database integration tests, and is green on a pull request.
+6. The repositories cover every database call that Modules 3 to 5 need: upsert a user, create, read and list videos, and the three status transitions.

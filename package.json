@@ -17,7 +17,10 @@
     "lint": "biome check .",
     "lint:ci": "biome ci .",
     "format": "biome check --write .",
-    "clean": "turbo run clean"
+    "clean": "turbo run clean",
+    "db:up": "docker compose up --detach --wait",
+    "db:down": "docker compose down",
+    "db:reset": "docker compose down --volumes && docker compose up --detach --wait"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",

@@ -25,6 +25,9 @@ at TypeScript source and consumers compile it, so there is no build step.
 
 - Node 24 (see `.nvmrc`)
 - Bun 1.3.8
+- Docker, for local Postgres
+- Terraform 1.11+, AWS CLI v2 and a Cloudflare account, for the `dev` cloud
+  environment (see [infra/terraform/README.md](infra/terraform/README.md))
 
 ## Commands
 
@@ -38,12 +41,24 @@ at TypeScript source and consumers compile it, so there is no build step.
 | `bun lint:ci` | Run Biome in CI mode |
 | `bun format` | Format and apply safe Biome fixes |
 | `bun clean` | Remove workspace build output |
+| `bun db:up` | Start Postgres 16 in Docker and wait until it is healthy |
+| `bun db:down` | Stop Postgres; data is kept in the `postgres-data` volume |
+| `bun db:reset` | Stop Postgres, delete its volume, and start it empty |
 
 ## Environment
 
 Local development uses Postgres in Docker and real cloud resources for
 everything else: the `dev` S3 raw bucket, SQS queue and R2 delivery bucket
 (Task 1.9, `infra/terraform/environments/dev`). There is no AWS emulator.
+
+`bun db:up` starts Postgres on `localhost:5432` with database, user and
+password all `bbdmux`, matching `DATABASE_URL` in the example files. Another
+Postgres already listening on port 5432 (for example a Homebrew service)
+answers instead of the container, so stop it first
+(`brew services stop postgresql@<version>`).
+
+To create the cloud resources and fill in the values marked `replace-me`, follow
+[infra/terraform/README.md](infra/terraform/README.md).
 
 Copy the example file for the service you are running:
 
@@ -65,3 +80,10 @@ which uses an R2 API token rather than IAM. The worker also needs `ffmpeg` and
 
 `NEXT_PUBLIC_*` values are baked into the static bundle at build time, so set
 them when running `bun build`.
+
+## Continuous integration
+
+[.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every pull request
+and every push to `main`: `bun install --frozen-lockfile`, `biome ci`,
+`turbo typecheck` and `turbo build`. A newer push to the same branch or pull
+request cancels the older run. Tests join the workflow after the testing phase.
