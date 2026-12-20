@@ -1,6 +1,6 @@
 # bbDMux — Technical Design Document
 
-*Phase 1: happy-path upload → transcode → HLS streaming · Draft v0.2 · 16 Dec 2026*
+*Phase 1: happy-path upload → transcode → HLS streaming · Draft v0.3 · 18 Dec 2026*
 
 ## 1. Overview
 
@@ -35,6 +35,7 @@ bbDMux is a YouTube-style video platform built as a learning project for backend
 | Frontend | Next.js (static export) on Cloudflare Pages |
 | Backend | Node.js + TypeScript (Express) on AWS ECS Fargate |
 | Database | PostgreSQL on Amazon RDS |
+| Data access and migrations | Prisma 7 (`pg` driver adapter), SQL migrations in `packages/db` |
 | Auth | Amazon Cognito (JWT verified by the API) |
 | Raw storage | S3 private bucket, presigned multipart upload |
 | Queue | Amazon SQS (standard) + dead-letter queue |
@@ -42,6 +43,7 @@ bbDMux is a YouTube-style video platform built as a learning project for backend
 | Streaming format | HLS with fMP4 segments (CMAF-ready) |
 | Delivery storage + CDN | Cloudflare R2 behind Cloudflare CDN |
 | IaC and CI/CD | Terraform (aws + cloudflare providers), GitHub Actions with OIDC |
+| Testing | Vitest; Testcontainers Postgres for integration tests |
 
 ## 3. Scale: paper design vs. what we build
 
@@ -302,6 +304,7 @@ bbdmux/
   services/api/        Express API
   services/worker/     SQS consumer + ffmpeg
   packages/shared/     zod schemas, ladder config, key helpers
+  packages/db/         Prisma schema, migrations, client, repositories
   infra/terraform/     modules + environments
   docker-compose.yml   Postgres only
   .github/workflows/
@@ -395,12 +398,17 @@ Write the failing test first at each milestone.
 
 - You own (or will buy) a domain managed in Cloudflare. Without one you can use the R2 development URL, but it is rate-limited and not CDN-cached, which defeats the delivery part of the exercise.
 - Single AWS region, set via a Terraform variable.
-- TypeScript across the monorepo with Bun as the package manager and Node 24 as the runtime; the test runner (for example Vitest) is open.
+- TypeScript across the monorepo with Bun as the package manager and Node 24 as the runtime; tests run on Vitest.
 - Local development and integration tests need an AWS account and a Cloudflare account; see §11.
 - Cognito is acceptable for auth; swapping it later is isolated to the API’s auth middleware and the web sign-in flow.
 - Maximum duration for a single upload is enforced at 5 minutes in the worker; adjust if you want longer clips within the 20 MiB cap.
 
 ## 16. Revision history
+
+**v0.3 (18 Dec 2026)**
+
+- **Data access (§2, §11).** Prisma 7 with the `pg` driver adapter, in a new `packages/db` workspace that owns the schema, migrations and repositories. The database schema itself is unchanged from §7.
+- **Test runner (§2, §15).** Vitest, which was open, with Testcontainers Postgres for integration tests as §12 already planned.
 
 **v0.2 (16 Dec 2026)**
 
