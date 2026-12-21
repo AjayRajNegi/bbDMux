@@ -1,6 +1,6 @@
 import { type AllowedContentType, rawSourceKey, VideoStatus } from "@bbdmux/shared";
 import type { Db } from "./client";
-import { type ReadyVideo, toVideo, type Video } from "./video-row";
+import { type ReadyVideo, toVideo, toVideoIn, type Video } from "./video-row";
 
 export interface CreateVideoInput {
 	id: string;
@@ -65,7 +65,7 @@ export async function listReadyVideos(
 		take: limit + 1,
 	});
 
-	const videos = rows.slice(0, limit).map((row) => toReadyVideo(row));
+	const videos = rows.slice(0, limit).map((row) => toVideoIn(row, VideoStatus.READY));
 	const last = videos.at(-1);
 	const next = rows.length > limit && last ? { createdAt: last.createdAt, id: last.id } : null;
 	return { videos, next };
@@ -84,12 +84,4 @@ function afterCursor(cursor: FeedCursor) {
 			{ createdAt: cursor.createdAt, id: { gt: cursor.id } },
 		],
 	};
-}
-
-function toReadyVideo(row: Parameters<typeof toVideo>[0]): ReadyVideo {
-	const video = toVideo(row);
-	if (video.status !== VideoStatus.READY) {
-		throw new Error(`Video ${video.id}: feed query returned a ${video.status} row`);
-	}
-	return video;
 }

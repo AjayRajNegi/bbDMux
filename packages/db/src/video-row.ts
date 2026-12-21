@@ -46,10 +46,13 @@ export type Video =
 	| ReadyVideo
 	| (VideoBase & { status: typeof VideoStatus.FAILED; failureReason: string });
 
+/** The `Video` variant for one status, e.g. `VideoIn<"READY">` is `ReadyVideo`. */
+export type VideoIn<S extends VideoStatus> = Extract<Video, { status: S }>;
+
 const contentTypeSchema = z.enum(ALLOWED_CONTENT_TYPES);
 
 // A READY video always has at least the lowest rung (see LADDER).
-const renditionsSchema = z
+export const renditionsSchema = z
 	.array(
 		z.object({
 			name: z.literal(LADDER.map((rung) => rung.name)),
@@ -101,6 +104,22 @@ export function toVideo(row: VideoRow): Video {
 				failureReason: required(row, "failure_reason", row.failureReason),
 			};
 	}
+}
+
+/**
+ * `toVideo`, for a row the caller knows must be in `status` (a feed query, or the row an
+ * update just wrote). Any other status is a bug, so it throws.
+ */
+export function toVideoIn<S extends VideoStatus>(row: VideoRow, status: S): VideoIn<S> {
+	const video = toVideo(row);
+	if (!hasStatus(video, status)) {
+		throw invalidRow(row, `expected status ${status}`);
+	}
+	return video;
+}
+
+function hasStatus<S extends VideoStatus>(video: Video, status: S): video is VideoIn<S> {
+	return video.status === status;
 }
 
 function required<T>(row: VideoRow, column: string, value: T | null): T {
