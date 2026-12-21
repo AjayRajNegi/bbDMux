@@ -1,14 +1,23 @@
 import type { Server } from "node:http";
+import { closeDb, createDb } from "@bbdmux/db";
 import { createLogger } from "@bbdmux/shared/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app";
 
 describe("GET /healthz", () => {
+	const logger = createLogger("api-test", "silent");
+	// Nothing listens on port 1, so this stands in for a stopped database: liveness must
+	// not depend on it. The pool connects lazily, so creating the client does no I/O.
+	const db = createDb({
+		databaseUrl: "postgresql://test:test@127.0.0.1:1/test",
+		logger,
+		maxConnections: 1,
+	});
 	let server: Server;
 	let baseUrl: string;
 
 	beforeAll(async () => {
-		const app = createApp({ logger: createLogger("api-test", "silent"), corsAllowedOrigins: [] });
+		const app = createApp({ logger, corsAllowedOrigins: [], db });
 		// Port 0 lets the OS pick a free port, so parallel test runs never collide.
 		server = app.listen(0);
 		await new Promise<void>((resolve, reject) => {
@@ -27,9 +36,10 @@ describe("GET /healthz", () => {
 		await new Promise<void>((resolve, reject) => {
 			server.close((error) => (error ? reject(error) : resolve()));
 		});
+		await closeDb(db);
 	});
 
-	it("returns 200 and { status: ok }", async () => {
+	it("returns 200 and { status: ok } while the database is unreachable", async () => {
 		const response = await fetch(`${baseUrl}/healthz`);
 
 		expect(response.status).toBe(200);

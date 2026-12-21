@@ -22,13 +22,17 @@
     "target": "node24",
     "platform": "node",
     "noExternal": [
-      "@bbdmux/shared"
+      "@bbdmux/shared",
+      "@bbdmux/db"
     ],
     "sourcemap": true,
     "clean": true
   },
   "dependencies": {
+    "@bbdmux/db": "workspace:*",
     "@bbdmux/shared": "workspace:*",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
   },

@@ -5,11 +5,14 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts",
+    "./testing/global-setup": "./src/testing/global-setup.ts",
     "./package.json": "./package.json"
   },
   "scripts": {
     "generate": "prisma generate",
     "typecheck": "tsc --noEmit",
+    "test:integration": "vitest run --config vitest.int.config.ts",
     "migrate": "prisma migrate deploy",
     "migrate:new": "prisma migrate dev --create-only --name",
     "clean": "rm -rf src/generated .turbo"
@@ -21,8 +24,11 @@
   },
   "devDependencies": {
     "@bbdmux/tsconfig": "workspace:*",
+    "@testcontainers/postgresql": "^12.2.3",
     "@types/node": "26.4.1",
     "prisma": "7.10.1",
-    "typescript": "7.0.2"
+    "testcontainers": "^12.2.3",
+    "typescript": "7.0.2",
+    "vitest": "^5.1.2"
   }
 }

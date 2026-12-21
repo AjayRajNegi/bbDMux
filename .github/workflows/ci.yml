@@ -52,5 +52,8 @@ jobs:
       # Unit tests only: no network, Docker or cloud.
       - run: bun run test
 
-      # TODO(tests): add the integration test step (Task 2.3). Integration tests need
-      # the `test` environment through an AWS OIDC role, so they arrive with that role.
+      # Starts postgres:16 with Testcontainers; ubuntu-latest runners have Docker.
+      - run: bun run test:integration
+
+      # TODO(tests): tests that need the AWS `test` environment (S3, SQS, R2) arrive with
+      # the AWS OIDC role that grants CI access to it.
