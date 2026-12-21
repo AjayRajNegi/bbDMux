@@ -13,6 +13,7 @@
       "!**/out",
       "!**/dist",
       "!**/.turbo",
+      "!packages/db/src/generated",
       "!infra/**/.terraform",
       "!**/*.md",
       "!**/bun.lock"

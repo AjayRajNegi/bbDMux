@@ -1,0 +1,56 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum VideoStatus {
+  PENDING_UPLOAD
+  PROCESSING
+  READY
+  FAILED
+
+  @@map("video_status")
+}
+
+model User {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  cognitoSub  String   @unique @map("cognito_sub")
+  email       String
+  displayName String?  @map("display_name")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  videos      Video[]
+
+  @@map("users")
+}
+
+model Video {
+  id            String      @id @db.Uuid
+  ownerId       String      @map("owner_id") @db.Uuid
+  // NoAction matches TDD §7's plain `REFERENCES users(id)`: Prisma would otherwise emit
+  // ON DELETE RESTRICT ON UPDATE CASCADE.
+  owner         User        @relation(fields: [ownerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  title         String
+  status        VideoStatus @default(PENDING_UPLOAD)
+  contentType   String      @map("content_type")
+  sizeBytes     BigInt      @map("size_bytes")
+  uploadId      String?     @map("upload_id")
+  sourceKey     String      @map("source_key")
+  hlsMasterKey  String?     @map("hls_master_key")
+  durationMs    Int?        @map("duration_ms")
+  sourceWidth   Int?        @map("source_width")
+  sourceHeight  Int?        @map("source_height")
+  renditions    Json?
+  failureReason String?     @map("failure_reason")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  readyAt       DateTime?   @map("ready_at") @db.Timestamptz(3)
+
+  @@index([createdAt(sort: Desc), id], map: "videos_feed_idx", where: raw("status = 'READY'"))
+  @@index([ownerId, createdAt(sort: Desc)], map: "videos_owner_idx")
+  @@map("videos")
+}

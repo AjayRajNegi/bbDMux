@@ -11,6 +11,7 @@ apps/web/           Next.js app (static export target)
 services/api/       Express API
 services/worker/    SQS consumer + ffmpeg
 packages/shared/    Domain constants, types and pure helpers
+packages/db/        Prisma schema, SQL migrations and (later) repositories
 packages/tsconfig/  Shared TypeScript presets
 packages/ui/        shadcn/ui components, Tailwind styles and PostCSS config
 infra/terraform/    Infrastructure as code: `dev`/`test` (Task 1.9), `prod` (Module 6)
@@ -20,6 +21,9 @@ docs/               Architecture, implementation plan and tasks
 Workspaces are declared in the root `package.json`; Bun does not use a separate
 workspace file. `packages/shared` is a just-in-time package: its `exports` point
 at TypeScript source and consumers compile it, so there is no build step.
+`packages/db` works the same way. Its Prisma client is generated into
+`packages/db/src/generated` (git-ignored) by the `generate` task, which
+Turborepo runs before `typecheck`, `build` and `test`.
 
 ## Prerequisites
 
@@ -45,6 +49,8 @@ at TypeScript source and consumers compile it, so there is no build step.
 | `bun db:up` | Start Postgres 16 in Docker and wait until it is healthy |
 | `bun db:down` | Stop Postgres; data is kept in the `postgres-data` volume |
 | `bun db:reset` | Stop Postgres, delete its volume, and start it empty |
+| `bun db:migrate` | Apply pending migrations to `DATABASE_URL` (`prisma migrate deploy`) |
+| `bun db:migrate:new -- <name>` | Write a new migration from schema changes, without applying it |
 
 ## Testing
 
@@ -83,6 +89,26 @@ Postgres already listening on port 5432 (for example a Homebrew service)
 answers instead of the container, so stop it first
 (`brew services stop postgresql@<version>`).
 
+### Database schema
+
+The schema lives in [packages/db/prisma/schema.prisma](packages/db/prisma/schema.prisma)
+and the SQL migrations in `packages/db/prisma/migrations`. The Prisma CLI reads
+`DATABASE_URL` from the shell, or else from `packages/db/.env`, which
+`prisma.config.ts` loads with Node's built-in `process.loadEnvFile` (Prisma 7
+does not read `.env` files itself):
+
+```sh
+cp packages/db/.env.example packages/db/.env
+bun db:up && bun db:migrate          # bring the local database up to date
+bun db:reset && bun db:migrate       # start again from an empty schema
+```
+
+To change the schema, edit `schema.prisma`, run
+`bun db:migrate:new -- <name>`, read the generated `migration.sql`, then run
+`bun db:migrate`. `db:migrate:new` needs a running database: Prisma replays
+the existing migrations in a temporary shadow database to work out the
+difference.
+
 To create the cloud resources and fill in the values marked `replace-me`, follow
 [infra/terraform/README.md](infra/terraform/README.md).
 
@@ -92,6 +118,7 @@ Copy the example file for the service you are running:
 cp services/api/.env.example services/api/.env
 cp services/worker/.env.example services/worker/.env
 cp apps/web/.env.example apps/web/.env.local
+cp packages/db/.env.example packages/db/.env
 ```
 
 Services load `.env` with Node's built-in `--env-file` flag; there is no

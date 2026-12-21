@@ -1,0 +1,4 @@
+{
+  "extends": "@bbdmux/tsconfig/node.json",
+  "include": ["src/**/*.ts", "prisma.config.ts"]
+}
