@@ -1,7 +1,6 @@
 generator client {
-  provider        = "prisma-client"
-  output          = "../src/generated/prisma"
-  previewFeatures = ["partialIndexes"]
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
@@ -50,7 +49,10 @@ model Video {
   updatedAt     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
   readyAt       DateTime?   @map("ready_at") @db.Timestamptz(3)
 
-  @@index([createdAt(sort: Desc), id], map: "videos_feed_idx", where: raw("status = 'READY'"))
+  // Not a partial index (WHERE status = 'READY'): Prisma sends the status as a parameter
+  // cast from text, which Postgres cannot match against a partial index's predicate, so the
+  // feed would sort the whole table. With `status` as the leading column, any value works.
+  @@index([status, createdAt(sort: Desc), id], map: "videos_feed_idx")
   @@index([ownerId, createdAt(sort: Desc)], map: "videos_owner_idx")
   @@map("videos")
 }

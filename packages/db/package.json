@@ -12,6 +12,8 @@
   "scripts": {
     "generate": "prisma generate",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.int.config.ts",
     "migrate": "prisma migrate deploy",
     "migrate:new": "prisma migrate dev --create-only --name",
@@ -20,7 +22,8 @@
   "dependencies": {
     "@bbdmux/shared": "workspace:*",
     "@prisma/adapter-pg": "7.10.1",
-    "@prisma/client": "7.10.1"
+    "@prisma/client": "7.10.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@bbdmux/tsconfig": "workspace:*",

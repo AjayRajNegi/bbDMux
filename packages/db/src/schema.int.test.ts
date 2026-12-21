@@ -37,15 +37,14 @@ describe("initial migration", () => {
 		expect(rows).toEqual([{ tablename: "users" }, { tablename: "videos" }]);
 	});
 
-	it("limits videos_feed_idx to READY videos", async () => {
+	it("leads videos_feed_idx with status, then the feed order", async () => {
 		const rows = await db.$queryRaw`
 			SELECT indexdef FROM pg_indexes WHERE indexname = 'videos_feed_idx'`;
 
 		expect(rows).toEqual([
 			{
 				indexdef:
-					"CREATE INDEX videos_feed_idx ON public.videos USING btree (created_at DESC, id) " +
-					"WHERE (status = 'READY'::video_status)",
+					"CREATE INDEX videos_feed_idx ON public.videos USING btree (status, created_at DESC, id)",
 			},
 		]);
 	});
