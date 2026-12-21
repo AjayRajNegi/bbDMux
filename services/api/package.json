@@ -8,6 +8,8 @@
     "build": "tsup",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "clean": "rm -rf dist .turbo"
   },
   "tsup": {
@@ -41,6 +43,7 @@
     "@types/node": "26.4.1",
     "tsup": "^9.0.0",
     "tsx": "^4.23.16",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "vitest": "^5.1.2"
   }
 }

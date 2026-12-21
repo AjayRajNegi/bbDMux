@@ -36,7 +36,8 @@ at TypeScript source and consumers compile it, so there is no build step.
 | `bun install` | Install all workspace dependencies |
 | `bun dev` | Run workspace dev tasks through Turborepo |
 | `bun build` | Build all workspaces |
-| `bun typecheck` | Type-check every workspace |
+| `bun typecheck` | Type-check every workspace, tests included |
+| `bun run test` | Run every workspace's unit tests once (see [Testing](#testing)) |
 | `bun lint` | Run Biome checks |
 | `bun lint:ci` | Run Biome in CI mode |
 | `bun format` | Format and apply safe Biome fixes |
@@ -44,6 +45,31 @@ at TypeScript source and consumers compile it, so there is no build step.
 | `bun db:up` | Start Postgres 16 in Docker and wait until it is healthy |
 | `bun db:down` | Stop Postgres; data is kept in the `postgres-data` volume |
 | `bun db:reset` | Stop Postgres, delete its volume, and start it empty |
+
+## Testing
+
+Unit tests use [Vitest](https://vitest.dev) and run on Node, the production
+runtime. Run them with `bun run test` from the root (all workspaces, cached by
+Turborepo) or from one workspace. Use `bun run test:watch` inside a workspace
+while you work.
+
+> Always type `bun run test`, never a bare `bun test`. `bun test` starts Bun's
+> own test runner, which ignores the Vitest config and runs the files on Bun
+> instead of Node.
+
+File conventions:
+
+- `*.test.ts` is a unit test. It needs no network, Docker or cloud, and runs in
+  milliseconds.
+- `*.int.test.ts` is an integration test (Task 2.3 onwards). It may start
+  containers or call the `test` cloud environment. `bun run test` never runs
+  these.
+- Tests sit next to the code they test: `src/keys.ts` → `src/keys.test.ts`.
+
+Unit tests must not read `process.env` or import a service's `config.ts`,
+which validates the environment on import and throws when it is incomplete.
+Pass dependencies in instead, as `createApp(deps)` does. Test files are
+type-checked by `bun typecheck` but never bundled by `bun build`.
 
 ## Environment
 
@@ -85,5 +111,6 @@ them when running `bun build`.
 
 [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every pull request
 and every push to `main`: `bun install --frozen-lockfile`, `biome ci`,
-`turbo typecheck` and `turbo build`. A newer push to the same branch or pull
-request cancels the older run. Tests join the workflow after the testing phase.
+`turbo typecheck`, `turbo build` and `turbo test` (unit tests). A newer push to
+the same branch or pull request cancels the older run. Integration tests join
+the workflow in Task 2.3.

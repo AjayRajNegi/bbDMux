@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   verify:
-    name: Lint, typecheck and build
+    name: Lint, typecheck, build and test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -49,6 +49,8 @@ jobs:
 
       - run: bun run build
 
-      # TODO(tests): add unit and integration test steps after the testing phase.
-      # Integration tests need the `test` environment through an AWS OIDC role,
-      # so they arrive together with that role.
+      # Unit tests only: no network, Docker or cloud.
+      - run: bun run test
+
+      # TODO(tests): add the integration test step (Task 2.3). Integration tests need
+      # the `test` environment through an AWS OIDC role, so they arrive with that role.
