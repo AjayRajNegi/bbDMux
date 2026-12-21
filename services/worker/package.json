@@ -8,6 +8,8 @@
     "build": "tsup",
     "start": "node --env-file-if-exists=.env dist/main.js",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "clean": "rm -rf dist .turbo"
   },
   "tsup": {
@@ -20,13 +22,17 @@
     "target": "node24",
     "platform": "node",
     "noExternal": [
-      "@bbdmux/shared"
+      "@bbdmux/shared",
+      "@bbdmux/db"
     ],
     "sourcemap": true,
     "clean": true
   },
   "dependencies": {
+    "@bbdmux/db": "workspace:*",
     "@bbdmux/shared": "workspace:*",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
   },
@@ -35,6 +41,7 @@
     "@types/node": "26.4.1",
     "tsup": "^9.0.0",
     "tsx": "^4.23.16",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "vitest": "^5.1.2"
   }
 }

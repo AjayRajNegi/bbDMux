@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   verify:
-    name: Lint, typecheck and build
+    name: Lint, typecheck, build and test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -49,6 +49,11 @@ jobs:
 
       - run: bun run build
 
-      # TODO(tests): add unit and integration test steps after the testing phase.
-      # Integration tests need the `test` environment through an AWS OIDC role,
-      # so they arrive together with that role.
+      # Unit tests only: no network, Docker or cloud.
+      - run: bun run test
+
+      # Starts postgres:16 with Testcontainers; ubuntu-latest runners have Docker.
+      - run: bun run test:integration
+
+      # TODO(tests): tests that need the AWS `test` environment (S3, SQS, R2) arrive with
+      # the AWS OIDC role that grants CI access to it.

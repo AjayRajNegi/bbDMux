@@ -178,7 +178,9 @@ CREATE TABLE videos (
   ready_at        timestamptz
 );
 
-CREATE INDEX videos_feed_idx ON videos (created_at DESC, id) WHERE status = 'READY';
+-- Not partial: Prisma filters status with a parameter, which Postgres cannot match
+-- against a partial index's WHERE (Task 2.4).
+CREATE INDEX videos_feed_idx ON videos (status, created_at DESC, id);
 CREATE INDEX videos_owner_idx ON videos (owner_id, created_at DESC);
 ```
 
@@ -404,6 +406,11 @@ Write the failing test first at each milestone.
 - Maximum duration for a single upload is enforced at 5 minutes in the worker; adjust if you want longer clips within the 20 MiB cap.
 
 ## 16. Revision history
+
+**v0.4 (21 Dec 2026)**
+
+- **Feed index (§7).** `videos_feed_idx` is now `(status, created_at DESC, id)` instead of a partial index on `READY` rows. Prisma sends the status filter as a parameter, and Postgres can't match that against a partial index's predicate, so the feed sorted the whole table (Task 2.4).
+- **Upload order (§4).** The API creates the S3 multipart upload before inserting the `videos` row, so a failed S3 call leaves no orphaned row. An orphaned multipart upload is aborted by the bucket's 1-day lifecycle rule instead (Task 2.4, applies from Module 4).
 
 **v0.3 (18 Dec 2026)**
 
