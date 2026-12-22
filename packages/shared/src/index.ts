@@ -1,4 +1,5 @@
 export * from "./api/errors";
+export * from "./api/videos";
 export * from "./content-types";
 export * from "./delivery";
 export * from "./keys";
