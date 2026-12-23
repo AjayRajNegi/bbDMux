@@ -142,7 +142,7 @@ The storage saving grows by about $90K/month for each month of stored renditions
 - It verifies that the part sizes sum to the declared `sizeBytes`, then calls `CompleteMultipartUpload`.
 - Idempotent: if the object already exists, it returns 202 again.
 
-**Cross-cutting:** JSON schemas shared between API and web via a common package (zod), consistent error shape, and basic per-IP and per-user rate limiting (in-process for now).
+**Cross-cutting:** JSON schemas shared between API and web via a common package (zod), consistent error shape, and basic per-IP and per-user rate limiting (in-process for now): 300 requests per minute per IP on `/v1`, 60 per minute per signed-in user, 429 `RATE_LIMITED` with `Retry-After` over either. CORS grants only the app origin, for `GET` and `POST` with `Authorization` and `Content-Type`.
 
 ## 7. Data model (PostgreSQL)
 
@@ -412,6 +412,7 @@ Write the failing test first at each milestone.
 
 - **Cognito in `dev` and `test` (§11).** Both environments get their own user pool from a reusable `auth` module, which `prod` will reuse. Local development verifies real Cognito tokens instead of bypassing auth. Their app clients also allow `USER_PASSWORD_AUTH`, so tokens for test users come from the CLI until the web sign-in page exists (Task 3.3).
 - **`GET /v1/me` (§6).** A new authenticated endpoint that returns the signed-in user. It is the end-to-end check of token verification and the `users` upsert (ADR-5), and the web app's "who am I" call (Task 3.5).
+- **Rate limits and CORS (§6).** The limits now have numbers, and CORS is spelled out (Task 3.6).
 
 **v0.4 (21 Dec 2026)**
 

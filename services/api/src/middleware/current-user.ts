@@ -1,14 +1,22 @@
 import { type Db, type User, upsertUserByCognitoSub } from "@bbdmux/db";
+import type { Logger } from "@bbdmux/shared/node";
 import type { Request, RequestHandler } from "express";
 import { type IdTokenVerifier, requireAuth, requireIdentity } from "./auth";
+import { userRateLimit } from "./rate-limit";
 
 /**
- * The middleware chain for routes that need a signed-in user: verify the token, then load
- * the user. Built once in `app.ts` and spread into each such route, so routes that don't
- * match still fall through to the 404 instead of demanding a token.
+ * The middleware chain for routes that need a signed-in user: verify the token, apply the
+ * per-user limit, then load the user. The limit sits between the two so a flood of bad
+ * tokens never gets a key, and a user over budget never reaches the database. Built once
+ * in `app.ts` (one limiter, one budget) and spread into each such route, so routes that
+ * don't match still fall through to the 404 instead of demanding a token.
  */
-export function signedIn(deps: { verifier: IdTokenVerifier; db: Db }): RequestHandler[] {
-	return [requireAuth(deps.verifier), currentUser(deps.db)];
+export function signedIn(deps: {
+	verifier: IdTokenVerifier;
+	db: Db;
+	logger: Logger;
+}): RequestHandler[] {
+	return [requireAuth(deps.verifier), userRateLimit(deps.logger), currentUser(deps.db)];
 }
 
 // Same pattern as the identity in `auth.ts`: typed, private, dropped with the request.

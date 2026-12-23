@@ -6,6 +6,7 @@ import helmet from "helmet";
 import type { IdTokenVerifier } from "./middleware/auth";
 import { signedIn } from "./middleware/current-user";
 import { handleError, notFound } from "./middleware/error-handler";
+import { ipRateLimit } from "./middleware/rate-limit";
 import { requestLogger } from "./middleware/request-logger";
 import { healthRoutes } from "./routes/health";
 import { meRoutes } from "./routes/me";
@@ -27,11 +28,28 @@ export function createApp({ logger, corsAllowedOrigins, db, verifier }: AppDeps)
 
 	app.use(requestLogger(logger));
 	app.use(helmet());
-	app.use(cors({ origin: [...corsAllowedOrigins] }));
+	// Before the limiter, so a 429 still carries Access-Control-Allow-Origin and the browser
+	// shows the web app the 429 instead of a CORS error. CORS only decides which pages may
+	// read responses; auth is what protects the routes.
+	app.use(
+		cors({
+			origin: [...corsAllowedOrigins],
+			methods: ["GET", "POST"],
+			allowedHeaders: ["Authorization", "Content-Type"],
+			exposedHeaders: ["x-request-id", "Retry-After"],
+			// Auth is a bearer header, never a cookie.
+			credentials: false,
+			// Ten minutes, so the browser doesn't preflight every upload call.
+			maxAge: 600,
+		}),
+	);
+	// Before body parsing, so a flood is turned away without parsing bodies. `/healthz` is
+	// outside `/v1` on purpose: a limited health check would make ECS restart the task.
+	app.use("/v1", ipRateLimit(logger));
 	app.use(express.json({ limit: "16kb" }));
 
 	app.use(healthRoutes());
-	const authenticated = signedIn({ verifier, db });
+	const authenticated = signedIn({ verifier, db, logger });
 	app.use("/v1", meRoutes(authenticated));
 
 	app.use(notFound);
