@@ -125,6 +125,7 @@ The storage saving grows by about $90K/month for each month of stored renditions
 | POST | `/v1/videos/:id/complete` | JWT, owner | Finish multipart upload; returns 202 |
 | GET | `/v1/videos/:id` | none | Metadata, status, and `playbackUrl` when `READY` |
 | GET | `/v1/videos?cursor=&limit=` | none | Ready videos, newest first, keyset pagination |
+| GET | `/v1/me` | JWT | The signed-in user (`id`, `email`, `displayName`, `createdAt`); creates the `users` row on first sight |
 | GET | `/healthz` | none | Liveness for the load balancer |
 
 **`POST /v1/videos`**
@@ -141,7 +142,7 @@ The storage saving grows by about $90K/month for each month of stored renditions
 - It verifies that the part sizes sum to the declared `sizeBytes`, then calls `CompleteMultipartUpload`.
 - Idempotent: if the object already exists, it returns 202 again.
 
-**Cross-cutting:** JSON schemas shared between API and web via a common package (zod), consistent error shape, and basic per-IP and per-user rate limiting (in-process for now).
+**Cross-cutting:** JSON schemas shared between API and web via a common package (zod), consistent error shape, and basic per-IP and per-user rate limiting (in-process for now): 300 requests per minute per IP on `/v1`, 60 per minute per signed-in user, 429 `RATE_LIMITED` with `Retry-After` over either. CORS grants only the app origin, for `GET` and `POST` with `Authorization` and `Content-Type`.
 
 ## 7. Data model (PostgreSQL)
 
@@ -294,7 +295,7 @@ hls/{videoId}/{rung}/seg_00000.m4s
 Environments:
 
 - `prod`: the full stack.
-- `dev` and `test`: only `storage` and `queue`, plus an R2 bucket for delivery. These hold a raw bucket with its CORS, lifecycle and `raw/` event notification, the transcode queue and DLQ, and IAM. They are created early (Module 1) because local development runs against them, and they cost close to nothing when idle.
+- `dev` and `test`: only `storage`, `queue` and `auth`, plus an R2 bucket for delivery. These hold a raw bucket with its CORS, lifecycle and `raw/` event notification, the transcode queue and DLQ, a Cognito user pool, and IAM. They are created early (Modules 1 and 3) because local development runs against them, and they cost close to nothing when idle.
 
 Resource names carry the environment, for example `bbdmux-dev-raw` and `bbdmux-dev-transcode-jobs`.
 
@@ -406,6 +407,12 @@ Write the failing test first at each milestone.
 - Maximum duration for a single upload is enforced at 5 minutes in the worker; adjust if you want longer clips within the 20 MiB cap.
 
 ## 16. Revision history
+
+**v0.5 (23 Dec 2026)**
+
+- **Cognito in `dev` and `test` (§11).** Both environments get their own user pool from a reusable `auth` module, which `prod` will reuse. Local development verifies real Cognito tokens instead of bypassing auth. Their app clients also allow `USER_PASSWORD_AUTH`, so tokens for test users come from the CLI until the web sign-in page exists (Task 3.3).
+- **`GET /v1/me` (§6).** A new authenticated endpoint that returns the signed-in user. It is the end-to-end check of token verification and the `users` upsert (ADR-5), and the web app's "who am I" call (Task 3.5).
+- **Rate limits and CORS (§6).** The limits now have numbers, and CORS is spelled out (Task 3.6).
 
 **v0.4 (21 Dec 2026)**
 

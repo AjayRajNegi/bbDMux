@@ -1,45 +1,56 @@
-import { randomUUID } from "node:crypto";
 import type { Db } from "@bbdmux/db";
 import type { Logger } from "@bbdmux/shared/node";
 import cors from "cors";
 import express, { type Express } from "express";
 import helmet from "helmet";
-import { pinoHttp } from "pino-http";
-import { handleError, notFound } from "./errors";
+import type { IdTokenVerifier } from "./middleware/auth";
+import { signedIn } from "./middleware/current-user";
+import { handleError, notFound } from "./middleware/error-handler";
+import { ipRateLimit } from "./middleware/rate-limit";
+import { requestLogger } from "./middleware/request-logger";
+import { healthRoutes } from "./routes/health";
+import { meRoutes } from "./routes/me";
 
 export interface AppDeps {
 	logger: Logger;
 	corsAllowedOrigins: readonly string[];
-	/** Unused until the upload routes (Module 2). `/healthz` must never touch it. */
+	/** `/healthz` must never touch it, so liveness doesn't depend on the database. */
 	db: Db;
+	verifier: IdTokenVerifier;
 }
 
 /** Builds the Express app without listening, so tests can drive it directly. */
-export function createApp({ logger, corsAllowedOrigins }: AppDeps): Express {
+export function createApp({ logger, corsAllowedOrigins, db, verifier }: AppDeps): Express {
 	const app = express();
 
 	app.disable("x-powered-by");
 	app.set("trust proxy", 1);
 
+	app.use(requestLogger(logger));
+	app.use(helmet());
+	// Before the limiter, so a 429 still carries Access-Control-Allow-Origin and the browser
+	// shows the web app the 429 instead of a CORS error. CORS only decides which pages may
+	// read responses; auth is what protects the routes.
 	app.use(
-		pinoHttp({
-			logger,
-			genReqId: (_req, res) => {
-				const id = randomUUID();
-				res.setHeader("x-request-id", id);
-				return id;
-			},
-			autoLogging: { ignore: (req) => req.url === "/healthz" },
+		cors({
+			origin: [...corsAllowedOrigins],
+			methods: ["GET", "POST"],
+			allowedHeaders: ["Authorization", "Content-Type"],
+			exposedHeaders: ["x-request-id", "Retry-After"],
+			// Auth is a bearer header, never a cookie.
+			credentials: false,
+			// Ten minutes, so the browser doesn't preflight every upload call.
+			maxAge: 600,
 		}),
 	);
-	app.use(helmet());
-	app.use(cors({ origin: [...corsAllowedOrigins] }));
+	// Before body parsing, so a flood is turned away without parsing bodies. `/healthz` is
+	// outside `/v1` on purpose: a limited health check would make ECS restart the task.
+	app.use("/v1", ipRateLimit(logger));
 	app.use(express.json({ limit: "16kb" }));
 
-	app.get("/healthz", (_req, res) => {
-		res.json({ status: "ok" });
-	});
-	app.use("/v1", express.Router());
+	app.use(healthRoutes());
+	const authenticated = signedIn({ verifier, db, logger });
+	app.use("/v1", meRoutes(authenticated));
 
 	app.use(notFound);
 	app.use(handleError);

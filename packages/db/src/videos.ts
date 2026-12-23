@@ -10,7 +10,7 @@ export interface CreateVideoInput {
 	sizeBytes: number;
 	/**
 	 * Required: the API starts the S3 multipart upload before inserting the row, so a failed
-	 * S3 call leaves no orphaned row (deviation from TDD §4, see docs/changes/2.4-repositories.md).
+	 * S3 call leaves no orphaned row (deviation from TDD §4, see docs/changes/02-data-layer/2.4-repositories.md).
 	 */
 	uploadId: string;
 }

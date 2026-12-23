@@ -28,6 +28,16 @@ output "r2_dev_url" {
   value       = "https://${cloudflare_r2_managed_domain.hls.domain}"
 }
 
+output "cognito_user_pool_id" {
+  description = "COGNITO_USER_POOL_ID for the API."
+  value       = module.auth.user_pool_id
+}
+
+output "cognito_client_id" {
+  description = "COGNITO_CLIENT_ID for the API."
+  value       = module.auth.client_id
+}
+
 output "local_policy_name" {
   description = "Customer managed policy to attach to the developer's permission set."
   value       = aws_iam_policy.local.name

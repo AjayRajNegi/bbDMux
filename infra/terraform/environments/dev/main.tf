@@ -88,6 +88,14 @@ output "r2_dev_url" {
   value = module.sandbox.r2_dev_url
 }
 
+output "cognito_user_pool_id" {
+  value = module.sandbox.cognito_user_pool_id
+}
+
+output "cognito_client_id" {
+  value = module.sandbox.cognito_client_id
+}
+
 output "local_policy_name" {
   value = module.sandbox.local_policy_name
 }

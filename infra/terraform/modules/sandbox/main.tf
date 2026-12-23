@@ -1,6 +1,6 @@
 # The non-prod stack that local development (dev) and integration tests (test)
-# run against: the storage and queue modules, the r2.dev URL, and an IAM policy
-# for the developer's own credentials. Only the environment name differs.
+# run against: the storage, queue and auth modules, the r2.dev URL, and an IAM
+# policy for the developer's own credentials. Only the environment name differs.
 
 terraform {
   required_providers {
@@ -33,6 +33,16 @@ module "queue" {
 
   name_prefix       = local.name_prefix
   source_bucket_arn = module.storage.raw_bucket_arn
+}
+
+module "auth" {
+  source = "../auth"
+
+  name_prefix = local.name_prefix
+  # Tokens for throwaway users come from the CLI (see the README).
+  allow_password_auth = true
+  # Users here are throwaway, and teardown should not need a manual step.
+  deletion_protection = false
 }
 
 # Public, rate-limited, uncached development URL; prod uses cdn.<domain> (Module 7).

@@ -7,15 +7,16 @@ against real AWS and Cloudflare resources; only Postgres runs in Docker.
 bootstrap/             One-time: the S3 bucket that stores Terraform state
 modules/storage/       Raw S3 bucket (CORS, lifecycle, event notification) and R2 delivery bucket
 modules/queue/         Transcode queue, its dead-letter queue and queue policy
-modules/sandbox/       dev/test stack: storage + queue, the r2.dev URL, a local IAM policy
+modules/auth/          Cognito user pool and the web app's public client
+modules/sandbox/       dev/test stack: storage + queue + auth, the r2.dev URL, a local IAM policy
 environments/dev/      Your local development stack (bbdmux-dev-*)
 environments/test/     Integration test stack (bbdmux-test-*), same code, other name
 environments/prod/     Full stack (Module 6) and delivery edge (Module 7), not yet
 ```
 
 `dev` and `test` both call `modules/sandbox`; their `main.tf` files differ only
-in the environment name and the state key. Prod will reuse `storage` and
-`queue` directly.
+in the environment name and the state key. Prod will reuse `storage`,
+`queue` and `auth` directly.
 
 ## Prerequisites
 
@@ -71,6 +72,8 @@ This creates:
 | `bbdmux-dev-transcode-jobs` (SQS) | Visibility timeout 600 s, receive wait 20 s, `maxReceiveCount` 3 to the DLQ, policy allowing only the raw bucket to send |
 | `bbdmux-dev-transcode-jobs-dlq` (SQS) | 14-day retention |
 | `bbdmux-dev-hls` (R2) | CORS `GET`/`HEAD` from `http://localhost:3001`, `r2.dev` development URL enabled |
+| `bbdmux-dev-users` (Cognito user pool) | Email as the username, auto-verified and required; 12-character password policy; Essentials tier; no deletion protection |
+| `bbdmux-dev-web` (Cognito app client) | Public (no secret); SRP, refresh and `USER_PASSWORD_AUTH` flows; 1-hour ID and access tokens, 30-day refresh token; ID tokens carry `email`, `email_verified` and `name` |
 | `bbdmux-dev-local` (IAM policy) | API: put, list parts and abort multipart uploads on `raw/*`. Worker: get `raw/*`, receive, delete and change visibility on the queue |
 
 S3 bucket names are global. If `bbdmux-dev-raw` is taken by another AWS
@@ -113,6 +116,8 @@ Run `terraform output` in `environments/dev` and copy the values:
 | `hls_bucket` | `DELIVERY_BUCKET` in `services/worker/.env` |
 | `r2_endpoint` | `DELIVERY_ENDPOINT` in `services/worker/.env`. It contains your Cloudflare account ID |
 | `r2_dev_url` | `CDN_BASE_URL` in `services/api/.env` and `NEXT_PUBLIC_CDN_BASE_URL` in `apps/web/.env.local` |
+| `cognito_user_pool_id` | `COGNITO_USER_POOL_ID` in `services/api/.env` |
+| `cognito_client_id` | `COGNITO_CLIENT_ID` in `services/api/.env` |
 | R2 token (step 4) | `DELIVERY_ACCESS_KEY_ID` and `DELIVERY_SECRET_ACCESS_KEY` in `services/worker/.env` |
 
 The `r2.dev` URL is rate-limited and not cached by the CDN. That is fine for
@@ -164,6 +169,55 @@ in the console.
 
 Both fixtures contain your account ID, bucket name and IP address. They are
 harmless in a private repository; redact them if the repository is public.
+
+## 7. Create a test user and get a token
+
+Until the web app's sign-in page exists (Module 8), get tokens from the CLI.
+The admin calls need the admin profile; the local `bbdmux-dev` policy
+deliberately has no Cognito permissions, because the API verifies tokens
+against the pool's public keys and never calls Cognito.
+
+```sh
+cd infra/terraform/environments/dev
+export AWS_PROFILE=bbdmux-admin
+POOL_ID=$(terraform output -raw cognito_user_pool_id)
+CLIENT_ID=$(terraform output -raw cognito_client_id)
+EMAIL=you@example.com
+
+# Read the password without echoing it, so it stays out of shell history.
+# At least 12 characters with upper case, lower case and a digit. Avoid
+# commas: the CLI's key=value syntax below splits on them.
+printf 'Password: '; read -rs PASSWORD; echo
+
+# Once per user. SUPPRESS skips the invitation email; the password is set
+# as permanent, so there is no forced change at first sign-in.
+aws cognito-idp admin-create-user --user-pool-id "$POOL_ID" --username "$EMAIL" \
+  --user-attributes Name=email,Value="$EMAIL" Name=email_verified,Value=true \
+  --message-action SUPPRESS
+aws cognito-idp admin-set-user-password --user-pool-id "$POOL_ID" --username "$EMAIL" \
+  --password "$PASSWORD" --permanent
+
+# Each time you need a token. ID tokens expire after 1 hour.
+TOKEN=$(aws cognito-idp initiate-auth --client-id "$CLIENT_ID" \
+  --auth-flow USER_PASSWORD_AUTH \
+  --auth-parameters USERNAME="$EMAIL",PASSWORD="$PASSWORD" \
+  --query AuthenticationResult.IdToken --output text)
+unset PASSWORD
+
+# Once the API verifies tokens (Tasks 3.4 and 3.5):
+curl -H "Authorization: Bearer $TOKEN" localhost:3000/v1/me
+```
+
+The password still appears briefly in the process list while each `aws`
+command runs. That's acceptable for a throwaway dev user, and one more reason
+`USER_PASSWORD_AUTH` is off in prod.
+
+To see the claims, decode the token's middle part. It is base64url, so
+`base64 -d` may complain about padding; the JSON still prints:
+
+```sh
+echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null; echo
+```
 
 ## The test environment
 
