@@ -42,8 +42,9 @@ Adapt the typing and lint rules to the language in use:
 
 ## Change report (required for every task)
 
-After finishing the task, create `docs/changes/<task-id>-<short-name>.md`
-(e.g. `docs/changes/1.2-shared-tsconfig.md`). Write it for a developer who knows
+After finishing the task, create `docs/changes/<module-folder>/<task-id>-<short-name>.md`,
+in the folder matching the task's own folder under `docs/tasks/`
+(e.g. `docs/changes/01-foundation/1.2-shared-tsconfig.md`). Write it for a developer who knows
 JS/Next.js but has never seen this codebase or these tools. Plain language, no filler.
 Leave out any section that doesn't apply; never invent content to fill one.
 
