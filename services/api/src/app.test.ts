@@ -16,13 +16,14 @@ describe("createApp", () => {
 		logger,
 		maxConnections: 1,
 	});
+	const issuer = createTestIssuer();
 	let server: TestServer;
 
 	beforeAll(async () => {
 		const verifier = createIdTokenVerifier({
 			userPoolId: TEST_USER_POOL_ID,
 			clientId: TEST_CLIENT_ID,
-			fetcher: createTestIssuer().fetcher,
+			fetcher: issuer.fetcher,
 		});
 		server = await startServer(createApp({ logger, corsAllowedOrigins: [], db, verifier }));
 	});
@@ -45,6 +46,21 @@ describe("createApp", () => {
 
 		expect(response.status).toBe(200);
 		expect(await response.json()).toEqual({ status: "ok" });
+	});
+
+	it("GET /v1/me returns 401 without a token", async () => {
+		const response = await fetch(`${server.baseUrl}/v1/me`);
+
+		expect(response.status).toBe(401);
+	});
+
+	it("GET /v1/me returns 500, not 401, when the database is down but the token is fine", async () => {
+		const response = await fetch(`${server.baseUrl}/v1/me`, {
+			headers: { authorization: `Bearer ${issuer.idToken()}` },
+		});
+
+		expect(response.status).toBe(500);
+		expect(apiErrorResponseSchema.parse(await response.json()).error.code).toBe("INTERNAL");
 	});
 
 	it("returns 404 NOT_FOUND in the shared error shape for an unknown route", async () => {

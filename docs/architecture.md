@@ -125,6 +125,7 @@ The storage saving grows by about $90K/month for each month of stored renditions
 | POST | `/v1/videos/:id/complete` | JWT, owner | Finish multipart upload; returns 202 |
 | GET | `/v1/videos/:id` | none | Metadata, status, and `playbackUrl` when `READY` |
 | GET | `/v1/videos?cursor=&limit=` | none | Ready videos, newest first, keyset pagination |
+| GET | `/v1/me` | JWT | The signed-in user (`id`, `email`, `displayName`, `createdAt`); creates the `users` row on first sight |
 | GET | `/healthz` | none | Liveness for the load balancer |
 
 **`POST /v1/videos`**
@@ -410,6 +411,7 @@ Write the failing test first at each milestone.
 **v0.5 (23 Dec 2026)**
 
 - **Cognito in `dev` and `test` (§11).** Both environments get their own user pool from a reusable `auth` module, which `prod` will reuse. Local development verifies real Cognito tokens instead of bypassing auth. Their app clients also allow `USER_PASSWORD_AUTH`, so tokens for test users come from the CLI until the web sign-in page exists (Task 3.3).
+- **`GET /v1/me` (§6).** A new authenticated endpoint that returns the signed-in user. It is the end-to-end check of token verification and the `users` upsert (ADR-5), and the web app's "who am I" call (Task 3.5).
 
 **v0.4 (21 Dec 2026)**
 

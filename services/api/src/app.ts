@@ -4,21 +4,22 @@ import cors from "cors";
 import express, { type Express } from "express";
 import helmet from "helmet";
 import type { IdTokenVerifier } from "./middleware/auth";
+import { signedIn } from "./middleware/current-user";
 import { handleError, notFound } from "./middleware/error-handler";
 import { requestLogger } from "./middleware/request-logger";
 import { healthRoutes } from "./routes/health";
+import { meRoutes } from "./routes/me";
 
 export interface AppDeps {
 	logger: Logger;
 	corsAllowedOrigins: readonly string[];
-	/** Unused until the authenticated routes (Task 3.5). `/healthz` must never touch it. */
+	/** `/healthz` must never touch it, so liveness doesn't depend on the database. */
 	db: Db;
-	/** Unused until the authenticated routes (Task 3.5), which pass it to `requireAuth`. */
 	verifier: IdTokenVerifier;
 }
 
 /** Builds the Express app without listening, so tests can drive it directly. */
-export function createApp({ logger, corsAllowedOrigins }: AppDeps): Express {
+export function createApp({ logger, corsAllowedOrigins, db, verifier }: AppDeps): Express {
 	const app = express();
 
 	app.disable("x-powered-by");
@@ -30,7 +31,8 @@ export function createApp({ logger, corsAllowedOrigins }: AppDeps): Express {
 	app.use(express.json({ limit: "16kb" }));
 
 	app.use(healthRoutes());
-	app.use("/v1", express.Router());
+	const authenticated = signedIn({ verifier, db });
+	app.use("/v1", meRoutes(authenticated));
 
 	app.use(notFound);
 	app.use(handleError);

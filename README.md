@@ -82,6 +82,12 @@ migrations with `prisma migrate deploy`, and gives the tests its URL. Files run
 one at a time against that one database; call `resetDb(db)` from
 `@bbdmux/db/testing` in `beforeEach` to empty every table.
 
+`packages/db` and `services/api` both have integration tests, and both use this
+setup (the API's `vitest.int.config.ts` points at `@bbdmux/db/testing/global-setup`).
+The root script runs the workspaces one at a time (`--concurrency=1`): with
+`TEST_DATABASE_URL` they share one database, and one workspace's `resetDb`
+would empty the other's tables mid-test.
+
 **Docker must be running.** If it isn't, the run fails within seconds with
 "Could not start Postgres with Testcontainers. Is Docker running?".
 
