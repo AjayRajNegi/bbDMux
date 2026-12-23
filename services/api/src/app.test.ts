@@ -3,7 +3,9 @@ import { apiErrorResponseSchema } from "@bbdmux/shared";
 import { createLogger } from "@bbdmux/shared/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app";
+import { createIdTokenVerifier } from "./middleware/auth";
 import { startServer, type TestServer } from "./testing/http";
+import { createTestIssuer, TEST_CLIENT_ID, TEST_USER_POOL_ID } from "./testing/tokens";
 
 describe("createApp", () => {
 	const logger = createLogger("api-test", "silent");
@@ -17,7 +19,12 @@ describe("createApp", () => {
 	let server: TestServer;
 
 	beforeAll(async () => {
-		server = await startServer(createApp({ logger, corsAllowedOrigins: [], db }));
+		const verifier = createIdTokenVerifier({
+			userPoolId: TEST_USER_POOL_ID,
+			clientId: TEST_CLIENT_ID,
+			fetcher: createTestIssuer().fetcher,
+		});
+		server = await startServer(createApp({ logger, corsAllowedOrigins: [], db, verifier }));
 	});
 
 	afterAll(async () => {

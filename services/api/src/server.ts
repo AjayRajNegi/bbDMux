@@ -2,6 +2,7 @@ import { closeDb, createDb, databaseHost, pingDb } from "@bbdmux/db";
 import { createLogger, exitOnCrash, stopOnSignal } from "@bbdmux/shared/node";
 import { createApp } from "./app";
 import { config } from "./config";
+import { createIdTokenVerifier } from "./middleware/auth";
 
 // Above the ALB idle timeout (60 s): the ALB must close idle connections before Node does,
 // or it reuses a socket Node just closed and returns a 502.
@@ -32,7 +33,23 @@ try {
 	process.exit(1);
 }
 
-const app = createApp({ logger, corsAllowedOrigins: config.CORS_ALLOWED_ORIGINS, db });
+// Fetch the pool's signing keys now, so a wrong pool ID or region fails the deploy
+// instead of the first sign-in. The library times out after 3 s.
+const verifier = createIdTokenVerifier({
+	userPoolId: config.COGNITO_USER_POOL_ID,
+	clientId: config.COGNITO_CLIENT_ID,
+});
+try {
+	await verifier.hydrate();
+} catch (error) {
+	logger.fatal(
+		{ err: error, userPoolId: config.COGNITO_USER_POOL_ID },
+		"cannot fetch the Cognito signing keys",
+	);
+	process.exit(1);
+}
+
+const app = createApp({ logger, corsAllowedOrigins: config.CORS_ALLOWED_ORIGINS, db, verifier });
 
 const server = app.listen(config.PORT, (error) => {
 	if (error) {

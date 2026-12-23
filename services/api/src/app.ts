@@ -3,6 +3,7 @@ import type { Logger } from "@bbdmux/shared/node";
 import cors from "cors";
 import express, { type Express } from "express";
 import helmet from "helmet";
+import type { IdTokenVerifier } from "./middleware/auth";
 import { handleError, notFound } from "./middleware/error-handler";
 import { requestLogger } from "./middleware/request-logger";
 import { healthRoutes } from "./routes/health";
@@ -12,6 +13,8 @@ export interface AppDeps {
 	corsAllowedOrigins: readonly string[];
 	/** Unused until the authenticated routes (Task 3.5). `/healthz` must never touch it. */
 	db: Db;
+	/** Unused until the authenticated routes (Task 3.5), which pass it to `requireAuth`. */
+	verifier: IdTokenVerifier;
 }
 
 /** Builds the Express app without listening, so tests can drive it directly. */
