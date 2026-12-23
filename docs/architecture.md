@@ -294,7 +294,7 @@ hls/{videoId}/{rung}/seg_00000.m4s
 Environments:
 
 - `prod`: the full stack.
-- `dev` and `test`: only `storage` and `queue`, plus an R2 bucket for delivery. These hold a raw bucket with its CORS, lifecycle and `raw/` event notification, the transcode queue and DLQ, and IAM. They are created early (Module 1) because local development runs against them, and they cost close to nothing when idle.
+- `dev` and `test`: only `storage`, `queue` and `auth`, plus an R2 bucket for delivery. These hold a raw bucket with its CORS, lifecycle and `raw/` event notification, the transcode queue and DLQ, a Cognito user pool, and IAM. They are created early (Modules 1 and 3) because local development runs against them, and they cost close to nothing when idle.
 
 Resource names carry the environment, for example `bbdmux-dev-raw` and `bbdmux-dev-transcode-jobs`.
 
@@ -406,6 +406,10 @@ Write the failing test first at each milestone.
 - Maximum duration for a single upload is enforced at 5 minutes in the worker; adjust if you want longer clips within the 20 MiB cap.
 
 ## 16. Revision history
+
+**v0.5 (23 Dec 2026)**
+
+- **Cognito in `dev` and `test` (§11).** Both environments get their own user pool from a reusable `auth` module, which `prod` will reuse. Local development verifies real Cognito tokens instead of bypassing auth. Their app clients also allow `USER_PASSWORD_AUTH`, so tokens for test users come from the CLI until the web sign-in page exists (Task 3.3).
 
 **v0.4 (21 Dec 2026)**
 
