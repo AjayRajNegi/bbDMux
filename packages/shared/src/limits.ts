@@ -21,3 +21,12 @@ export const TITLE_MAX_LENGTH = 100;
  * can override it with the `MAX_DURATION_SECONDS` environment variable.
  */
 export const DEFAULT_MAX_DURATION_SECONDS = 5 * 60;
+
+/**
+ * Feed page size when the client doesn't ask for one: enough to fill a screen of the
+ * web app's grid without a second request.
+ */
+export const FEED_DEFAULT_LIMIT = 20;
+
+/** Largest feed page a client may ask for, so one request can't read the whole table. */
+export const FEED_MAX_LIMIT = 50;
