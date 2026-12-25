@@ -36,6 +36,7 @@ describe("rate limits and CORS", () => {
 				db,
 				verifier,
 				rawUploads: createFakeRawUploads(),
+				cdnBaseUrl: "https://cdn.example.com",
 			}),
 		);
 	});

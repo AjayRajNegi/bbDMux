@@ -21,7 +21,14 @@ beforeAll(async () => {
 	});
 	const logger = createLogger("api-test", "silent");
 	server = await startServer(
-		createApp({ logger, corsAllowedOrigins: [], db, verifier, rawUploads: createFakeRawUploads() }),
+		createApp({
+			logger,
+			corsAllowedOrigins: [],
+			db,
+			verifier,
+			rawUploads: createFakeRawUploads(),
+			cdnBaseUrl: "https://cdn.example.com",
+		}),
 	);
 });
 

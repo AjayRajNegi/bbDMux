@@ -11,7 +11,7 @@ import { createTestIssuer, TEST_CLIENT_ID, TEST_USER_POOL_ID } from "../testing/
 
 const validBody = { title: "My clip", sizeBytes: 1024, contentType: "video/mp4" };
 
-describe("POST /v1/videos without a database", () => {
+describe("/v1/videos without a database", () => {
 	const logger = createLogger("api-test", "silent");
 	// Nothing listens on port 1: every request that gets past the limits ends in a 500 when
 	// the user is loaded, so these tests see only what happens before the database.
@@ -31,7 +31,14 @@ describe("POST /v1/videos without a database", () => {
 			fetcher: issuer.fetcher,
 		});
 		server = await startServer(
-			createApp({ logger, corsAllowedOrigins: [], db, verifier, rawUploads }),
+			createApp({
+				logger,
+				corsAllowedOrigins: [],
+				db,
+				verifier,
+				rawUploads,
+				cdnBaseUrl: "https://cdn.example.com",
+			}),
 		);
 	});
 
@@ -70,5 +77,14 @@ describe("POST /v1/videos without a database", () => {
 		// Another user still has a budget: their request reaches the (dead) database.
 		const other = await post({ authorization: `Bearer ${issuer.idToken({ sub: "other-sub" })}` });
 		expect(other.status).toBe(500);
+	});
+
+	it("GET /v1/videos/:id returns 400 VALIDATION_FAILED for a malformed ID, before the database", async () => {
+		const response = await fetch(`${server.baseUrl}/v1/videos/not-a-uuid`);
+
+		expect(response.status).toBe(400);
+		const { error } = apiErrorResponseSchema.parse(await response.json());
+		expect(error.code).toBe("VALIDATION_FAILED");
+		expect(error.details).toEqual([{ path: "id", message: "Must be a video ID (UUID)" }]);
 	});
 });

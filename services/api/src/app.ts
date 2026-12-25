@@ -21,6 +21,8 @@ export interface AppDeps {
 	verifier: IdTokenVerifier;
 	/** The raw bucket's multipart uploads, for the video routes. */
 	rawUploads: RawUploads;
+	/** Where `playbackUrl`s point: the CDN in front of the delivery bucket (TDD ADR-3). */
+	cdnBaseUrl: string;
 }
 
 /** Builds the Express app without listening, so tests can drive it directly. */
@@ -30,6 +32,7 @@ export function createApp({
 	db,
 	verifier,
 	rawUploads,
+	cdnBaseUrl,
 }: AppDeps): Express {
 	const app = express();
 
@@ -61,7 +64,7 @@ export function createApp({
 	app.use(healthRoutes());
 	const authenticated = signedIn({ verifier, db, logger });
 	app.use("/v1", meRoutes(authenticated));
-	app.use("/v1", videoRoutes({ signedIn: authenticated, db, rawUploads, logger }));
+	app.use("/v1", videoRoutes({ signedIn: authenticated, db, rawUploads, cdnBaseUrl, logger }));
 
 	app.use(notFound);
 	app.use(handleError);

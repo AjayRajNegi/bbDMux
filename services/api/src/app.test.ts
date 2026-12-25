@@ -33,6 +33,7 @@ describe("createApp", () => {
 				db,
 				verifier,
 				rawUploads: createFakeRawUploads(),
+				cdnBaseUrl: "https://cdn.example.com",
 			}),
 		);
 	});

@@ -1,11 +1,19 @@
-import { closeDb } from "@bbdmux/db";
+import {
+	closeDb,
+	createVideo as insertVideo,
+	markReady,
+	startProcessing,
+	upsertUserByCognitoSub,
+} from "@bbdmux/db";
 import { createTestDb, resetDb } from "@bbdmux/db/testing";
 import {
 	apiErrorResponseSchema,
 	createVideoResponseSchema,
 	MAX_UPLOAD_BYTES,
 	MIB,
+	newVideoId,
 	PART_SIZE_BYTES,
+	videoResponseSchema,
 } from "@bbdmux/shared";
 import { createLogger } from "@bbdmux/shared/node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -19,6 +27,8 @@ import { createTestIssuer, TEST_CLIENT_ID, TEST_USER_POOL_ID } from "../testing/
 const db = createTestDb();
 const issuer = createTestIssuer();
 const logger = createLogger("api-test", "silent");
+// With a path, to prove the join keeps it.
+const CDN_BASE_URL = "https://cdn.example.com/media";
 let verifier: IdTokenVerifier;
 
 // One server per test, so each gets a fresh fake and fresh rate-limit budgets.
@@ -47,7 +57,14 @@ afterAll(async () => {
 async function serve(rawUploads: RawUploads) {
 	await server?.close();
 	server = await startServer(
-		createApp({ logger, corsAllowedOrigins: [], db, verifier, rawUploads }),
+		createApp({
+			logger,
+			corsAllowedOrigins: [],
+			db,
+			verifier,
+			rawUploads,
+			cdnBaseUrl: CDN_BASE_URL,
+		}),
 	);
 }
 
@@ -151,5 +168,72 @@ describe("POST /v1/videos", () => {
 
 		expect(status).toBe(500);
 		expect(apiErrorResponseSchema.parse(body).error.code).toBe("INTERNAL");
+	});
+});
+
+describe("GET /v1/videos/:id", () => {
+	async function getVideo(id: string) {
+		if (server === undefined) throw new Error("no server");
+		const response = await fetch(`${server.baseUrl}/v1/videos/${id}`);
+		return { status: response.status, body: await response.json() };
+	}
+
+	async function seedVideo(): Promise<string> {
+		const owner = await upsertUserByCognitoSub(db, {
+			cognitoSub: "owner-sub",
+			email: "owner@example.com",
+			displayName: null,
+		});
+		const id = newVideoId();
+		await insertVideo(db, {
+			id,
+			ownerId: owner.id,
+			title: "My clip",
+			contentType: "video/mp4",
+			sizeBytes: 1_024,
+			uploadId: "upload-1",
+		});
+		return id;
+	}
+
+	it("returns a PENDING_UPLOAD video's status without a token, and no playbackUrl", async () => {
+		const id = await seedVideo();
+
+		const { status, body } = await getVideo(id);
+
+		expect(status).toBe(200);
+		expect(videoResponseSchema.parse(body)).toEqual({
+			id,
+			title: "My clip",
+			status: "PENDING_UPLOAD",
+			createdAt: expect.any(String),
+		});
+	});
+
+	it("returns a READY video's playbackUrl on the CDN", async () => {
+		const id = await seedVideo();
+		await startProcessing(db, id);
+		await markReady(db, id, {
+			durationMs: 2_000,
+			sourceWidth: 1280,
+			sourceHeight: 720,
+			renditions: [{ name: "240p", width: 426, height: 240, videoKbps: 400 }],
+		});
+
+		const { status, body } = await getVideo(id);
+
+		expect(status).toBe(200);
+		expect(videoResponseSchema.parse(body)).toMatchObject({
+			status: "READY",
+			playbackUrl: `${CDN_BASE_URL}/hls/${id}/master.m3u8`,
+			durationMs: 2_000,
+		});
+	});
+
+	it("returns 404 NOT_FOUND for an unknown ID", async () => {
+		const { status, body } = await getVideo(newVideoId());
+
+		expect(status).toBe(404);
+		expect(apiErrorResponseSchema.parse(body).error.code).toBe("NOT_FOUND");
 	});
 });

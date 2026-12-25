@@ -60,6 +60,7 @@ const app = createApp({
 	db,
 	verifier,
 	rawUploads,
+	cdnBaseUrl: config.CDN_BASE_URL,
 });
 
 const server = app.listen(config.PORT, (error) => {
