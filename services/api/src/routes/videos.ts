@@ -1,7 +1,17 @@
-import { createVideo, type Db, findVideoById, markUploadCompleted, type Video } from "@bbdmux/db";
+import {
+	createVideo,
+	type Db,
+	type FeedCursor,
+	findVideoById,
+	listReadyVideos,
+	markUploadCompleted,
+	type Video,
+} from "@bbdmux/db";
 import {
 	type CreateVideoResponse,
 	createVideoRequestSchema,
+	type FeedResponse,
+	feedQuerySchema,
 	newVideoId,
 	PART_SIZE_BYTES,
 	planParts,
@@ -12,13 +22,14 @@ import {
 import type { Logger } from "@bbdmux/shared/node";
 import { Router } from "express";
 import { AppError } from "../errors";
+import { decodeCursor, encodeCursor } from "../feed-cursor";
 import { requireUser, type SignedIn } from "../middleware/current-user";
 import { uploadRateLimit } from "../middleware/rate-limit";
 import { oneAtATime } from "../one-at-a-time";
 import type { RawUploads } from "../storage/raw-uploads";
 import { checkUploadedParts } from "../upload-parts";
-import { parseBody, parseParams } from "../validation";
-import { toVideoResponse } from "../video-response";
+import { parseBody, parseParams, parseQuery } from "../validation";
+import { toReadyVideoResponse, toVideoResponse } from "../video-response";
 
 export function videoRoutes(deps: {
 	signedIn: SignedIn;
@@ -66,6 +77,21 @@ export function videoRoutes(deps: {
 		);
 		const body: CreateVideoResponse = { videoId: id, partSize: PART_SIZE_BYTES, parts };
 		res.status(201).json(body);
+	});
+
+	/**
+	 * `GET /v1/videos`: public feed of READY videos, newest first. Keyset pagination: the
+	 * cursor is the last video of the previous page, so videos created meanwhile don't
+	 * shift the next page. No COUNT: `listReadyVideos` reads one extra row instead.
+	 */
+	router.get("/videos", async (req, res) => {
+		const { limit, cursor } = parseQuery(feedQuerySchema, req);
+		const page = await listReadyVideos(db, { limit, after: parseCursor(cursor) });
+		const body: FeedResponse = {
+			videos: page.videos.map((video) => toReadyVideoResponse(video, cdnBaseUrl)),
+			nextCursor: page.next === null ? null : encodeCursor(page.next),
+		};
+		res.json(body);
 	});
 
 	/**
@@ -157,4 +183,18 @@ export function videoRoutes(deps: {
  */
 function pendingUploadId(video: Video): string | null {
 	return video.status === "PENDING_UPLOAD" ? video.uploadId : null;
+}
+
+/** The page to start after: none without a cursor, 400 for one we didn't issue. */
+function parseCursor(cursor: string | undefined): FeedCursor | null {
+	if (cursor === undefined) {
+		return null;
+	}
+	const decoded = decodeCursor(cursor);
+	if (decoded === null) {
+		throw new AppError("VALIDATION_FAILED", "Invalid query parameters", [
+			{ path: "cursor", message: "Must be the nextCursor of a previous page" },
+		]);
+	}
+	return decoded;
 }

@@ -87,4 +87,20 @@ describe("/v1/videos without a database", () => {
 		expect(error.code).toBe("VALIDATION_FAILED");
 		expect(error.details).toEqual([{ path: "id", message: "Must be a video ID (UUID)" }]);
 	});
+
+	it.each([
+		["a cursor we didn't issue", "cursor=not-a-cursor", "cursor"],
+		["limit=0", "limit=0", "limit"],
+		["a limit over the maximum", "limit=51", "limit"],
+	])(
+		"GET /v1/videos returns 400 VALIDATION_FAILED for %s, before the database",
+		async (_name, query, path) => {
+			const response = await fetch(`${server.baseUrl}/v1/videos?${query}`);
+
+			expect(response.status).toBe(400);
+			const { error } = apiErrorResponseSchema.parse(await response.json());
+			expect(error.code).toBe("VALIDATION_FAILED");
+			expect(error.details?.map((detail) => detail.path)).toEqual([path]);
+		},
+	);
 });

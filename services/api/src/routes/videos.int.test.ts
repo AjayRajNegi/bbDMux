@@ -9,6 +9,7 @@ import { createTestDb, resetDb } from "@bbdmux/db/testing";
 import {
 	apiErrorResponseSchema,
 	createVideoResponseSchema,
+	feedResponseSchema,
 	MAX_UPLOAD_BYTES,
 	MIB,
 	newVideoId,
@@ -382,5 +383,108 @@ describe("POST /v1/videos/:id/complete", () => {
 
 		expect([a.status, b.status]).toEqual([202, 202]);
 		expect(completeCalls()).toHaveLength(1);
+	});
+});
+
+describe("GET /v1/videos", () => {
+	let ownerId: string;
+
+	beforeEach(async () => {
+		const owner = await upsertUserByCognitoSub(db, {
+			cognitoSub: "feed-owner",
+			email: "feed@example.com",
+			displayName: null,
+		});
+		ownerId = owner.id;
+	});
+
+	type SeedStatus = "PENDING_UPLOAD" | "PROCESSING" | "READY";
+
+	/** Inserts a video and moves it to `status` with the worker's transitions. */
+	async function seed(title: string, status: SeedStatus = "READY"): Promise<string> {
+		const id = newVideoId();
+		await insertVideo(db, {
+			id,
+			ownerId,
+			title,
+			contentType: "video/mp4",
+			sizeBytes: 1_024,
+			uploadId: "upload-1",
+		});
+		if (status === "PENDING_UPLOAD") return id;
+		await startProcessing(db, id);
+		if (status === "PROCESSING") return id;
+		await markReady(db, id, {
+			durationMs: 2_000,
+			sourceWidth: 1280,
+			sourceHeight: 720,
+			renditions: [{ name: "240p", width: 426, height: 240, videoKbps: 400 }],
+		});
+		return id;
+	}
+
+	/** Seeds in order, 2 ms apart, so created_at is strictly increasing. */
+	async function seedInOrder(videos: [string, SeedStatus][]): Promise<string[]> {
+		const ids: string[] = [];
+		for (const [title, status] of videos) {
+			ids.push(await seed(title, status));
+			await new Promise((resolve) => setTimeout(resolve, 2));
+		}
+		return ids;
+	}
+
+	async function getPage(query: string) {
+		if (server === undefined) throw new Error("no server");
+		const response = await fetch(`${server.baseUrl}/v1/videos?${query}`);
+		expect(response.status).toBe(200);
+		return feedResponseSchema.parse(await response.json());
+	}
+
+	it("pages through only READY videos, newest first, ending with a null cursor", async () => {
+		const ids = await seedInOrder([
+			["r1", "READY"],
+			["pending", "PENDING_UPLOAD"],
+			["r2", "READY"],
+			["r3", "READY"],
+			["processing", "PROCESSING"],
+			["r4", "READY"],
+			["r5", "READY"],
+		]);
+
+		const first = await getPage("limit=2");
+		const second = await getPage(`limit=2&cursor=${first.nextCursor}`);
+		const third = await getPage(`limit=2&cursor=${second.nextCursor}`);
+
+		expect([first, second, third].map((page) => page.videos.map((v) => v.title))).toEqual([
+			["r5", "r4"],
+			["r3", "r2"],
+			["r1"],
+		]);
+		expect(first.nextCursor).not.toBeNull();
+		expect(second.nextCursor).not.toBeNull();
+		expect(third.nextCursor).toBeNull();
+		expect(first.videos[0]?.playbackUrl).toBe(`${CDN_BASE_URL}/hls/${ids[6]}/master.m3u8`);
+	});
+
+	it("doesn't shift the next page when a video is created between pages", async () => {
+		await seedInOrder([
+			["r1", "READY"],
+			["r2", "READY"],
+			["r3", "READY"],
+			["r4", "READY"],
+		]);
+
+		const first = await getPage("limit=2");
+		await seed("newest");
+		const second = await getPage(`limit=2&cursor=${first.nextCursor}`);
+
+		expect(first.videos.map((v) => v.title)).toEqual(["r4", "r3"]);
+		expect(second.videos.map((v) => v.title)).toEqual(["r2", "r1"]);
+	});
+
+	it("returns an empty first page with a null cursor when nothing is ready", async () => {
+		await seed("pending", "PENDING_UPLOAD");
+
+		expect(await getPage("")).toEqual({ videos: [], nextCursor: null });
 	});
 });
