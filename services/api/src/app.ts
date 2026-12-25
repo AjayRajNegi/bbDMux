@@ -10,6 +10,7 @@ import { ipRateLimit } from "./middleware/rate-limit";
 import { requestLogger } from "./middleware/request-logger";
 import { healthRoutes } from "./routes/health";
 import { meRoutes } from "./routes/me";
+import type { RawUploads } from "./storage/raw-uploads";
 
 export interface AppDeps {
 	logger: Logger;
@@ -17,6 +18,8 @@ export interface AppDeps {
 	/** `/healthz` must never touch it, so liveness doesn't depend on the database. */
 	db: Db;
 	verifier: IdTokenVerifier;
+	/** The raw bucket's multipart uploads; the video routes use it from Task 4.3. */
+	rawUploads: RawUploads;
 }
 
 /** Builds the Express app without listening, so tests can drive it directly. */

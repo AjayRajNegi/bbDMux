@@ -45,6 +45,11 @@
       "cache": false,
       "passThroughEnv": ["TEST_DATABASE_URL", "DOCKER_HOST", "TESTCONTAINERS_*"]
     },
+    "test:aws": {
+      "dependsOn": ["generate", "^generate"],
+      "cache": false,
+      "passThroughEnv": ["TEST_RAW_BUCKET", "AWS_*"]
+    },
     "dev": {
       "cache": false,
       "persistent": true,

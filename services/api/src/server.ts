@@ -3,6 +3,7 @@ import { createLogger, exitOnCrash, stopOnSignal } from "@bbdmux/shared/node";
 import { createApp } from "./app";
 import { config } from "./config";
 import { createIdTokenVerifier } from "./middleware/auth";
+import { createS3RawUploads } from "./storage/raw-uploads";
 
 // Above the ALB idle timeout (60 s): the ALB must close idle connections before Node does,
 // or it reuses a socket Node just closed and returns a 502.
@@ -49,7 +50,17 @@ try {
 	process.exit(1);
 }
 
-const app = createApp({ logger, corsAllowedOrigins: config.CORS_ALLOWED_ORIGINS, db, verifier });
+// No startup check: the API may not read the bucket (TDD §10), so a wrong bucket name or
+// missing permission shows up on the first upload, as an error in the logs.
+const rawUploads = createS3RawUploads({ bucket: config.RAW_BUCKET, region: config.AWS_REGION });
+
+const app = createApp({
+	logger,
+	corsAllowedOrigins: config.CORS_ALLOWED_ORIGINS,
+	db,
+	verifier,
+	rawUploads,
+});
 
 const server = app.listen(config.PORT, (error) => {
 	if (error) {
