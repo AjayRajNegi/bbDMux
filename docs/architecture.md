@@ -416,6 +416,7 @@ Write the failing test first at each milestone.
 
 - **`POST /v1/videos` (§4, §6).** Returns `201 Created`. §4 step 1 now lists the S3 call before the insert, matching v0.4. An insert failure aborts the started upload. A per-user limit of 20 uploads an hour applies to this route only (Task 4.3).
 - **`POST /v1/videos/:id/complete` (§6, §7).** A NULL `upload_id` records a completed upload, instead of checking the object with `HeadObject`. 403 for anyone but the owner, and 409 `CONFLICT` for missing or wrong-sized parts and for an expired upload (Task 4.5).
+- **Module 4 in short.** The upload API is in place: create (201), complete (202, idempotent), read (`GET /v1/videos/:id`, public, with `playbackUrl` when `READY`, never the failure reason), and the feed (`GET /v1/videos`, opaque keyset cursor). §7 changes only the meaning of a NULL `upload_id`; there is no migration. M1 is checked by `test:aws` against the `test` bucket and by a manual upload to `dev` (Tasks 4.1–4.7).
 
 **v0.5 (23 Dec 2026)**
 

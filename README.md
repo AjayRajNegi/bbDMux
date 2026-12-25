@@ -116,12 +116,23 @@ TEST_RAW_BUCKET=bbdmux-test-raw \
 bun run test:aws
 ```
 
+The suite has two files. `storage/raw-uploads.aws.test.ts` tests the S3 adapter on its
+own. `routes/upload.aws.test.ts` is the end-to-end upload: it creates a video through the
+API, `PUT`s the parts to the presigned URLs, completes, and checks the S3 object and the
+row. It also checks the bucket's CORS preflight for the app origin. The end-to-end file
+needs the integration tests' Postgres too: Docker, or `TEST_DATABASE_URL` (see
+[Integration tests](#integration-tests)).
+
 Without `TEST_RAW_BUCKET` or `AWS_REGION` the run fails straight away with a message
 saying what's missing, rather than skipping. Each test uses a new
 `raw/<uuid>/source` key; leftover objects and uploads are removed by the bucket's
 lifecycle rules, and the S3 events they fire sit unread in the `test` queue until
 they expire. CI doesn't run these yet: it gets an AWS role in Module 9 (see the
 TODO in `.github/workflows/ci.yml`).
+
+The manual check against `dev`, a real clip through the API to the transcode queue, is
+[`scripts/dev-upload.sh`](scripts/dev-upload.sh). See step 8 of
+[`infra/terraform/README.md`](infra/terraform/README.md).
 
 ### Unit test rules
 

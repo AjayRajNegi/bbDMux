@@ -116,7 +116,7 @@ Module 4 is complete when, from a clean clone, all of the following work:
 1. `bun run test` passes without Docker, network or cloud access. It covers the part planner, video IDs, request schemas, presigned URL parameters, the cursor and the response serializer.
 2. `bun run test:integration` passes, covering create, complete (including its retry and conflict cases), read and feed against Testcontainers Postgres with the fake `RawUploads`.
 3. With the `test` environment applied and `TEST_RAW_BUCKET` set, `bun run test:aws` passes: a real multipart upload completes, a wrong-length `PUT` is rejected, and the bucket's CORS allows the app origin.
-4. Against `dev` with `bun dev`, the README's curl recipe creates, uploads and completes a real clip, and an `ObjectCreated` message for `raw/<id>/source` arrives in `bbdmux-dev-transcode-jobs`.
+4. Against `dev` with `bun dev`, `scripts/dev-upload.sh` (`infra/terraform/README.md` step 8) creates, uploads and completes a real clip, and an `ObjectCreated` message for `raw/<id>/source` arrives in `bbdmux-dev-transcode-jobs`.
 5. `GET /v1/videos/:id` and `GET /v1/videos` need no token, and every endpoint's error responses use the shared shape.
 6. No log line contains a token or a presigned URL.
 7. The CI workflow is green on a pull request.

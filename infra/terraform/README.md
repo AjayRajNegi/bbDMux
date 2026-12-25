@@ -170,6 +170,10 @@ in the console.
 Both fixtures contain your account ID, bucket name and IP address. They are
 harmless in a private repository; redact them if the repository is public.
 
+Step 8 replaces `s3-object-created.json` with the event for a real clip
+uploaded through the API, redacted. Prefer that one: the worker can probe
+the object it points at.
+
 ## 7. Create a test user and get a token
 
 Until the web app's sign-in page exists (Module 8), get tokens from the CLI.
@@ -218,6 +222,29 @@ To see the claims, decode the token's middle part. It is base64url, so
 ```sh
 echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null; echo
 ```
+
+## 8. Upload a real clip through the API (Module 4 check)
+
+With `bun dev` running against dev and `TOKEN` from step 7,
+[`scripts/dev-upload.sh`](../../scripts/dev-upload.sh) creates a video,
+`PUT`s each 5 MiB part of the clip with `curl --upload-file`, and completes
+the upload. It then waits for the `ObjectCreated` event for
+`raw/<id>/source` on the transcode queue, deletes it, and saves it, with
+account IDs, principals and IPs redacted, as
+`services/worker/test/fixtures/s3-object-created.json`. Stop any running
+worker first, or it takes the message.
+
+```sh
+cd infra/terraform/environments/dev
+export AWS_PROFILE=bbdmux-dev
+# TOKEN from step 7 is a plain shell variable, so pass it to the script.
+TOKEN="$TOKEN" QUEUE_URL=$(terraform output -raw queue_url) \
+  "$(git rev-parse --show-toplevel)/scripts/dev-upload.sh" ~/Movies/short-clip.mp4
+```
+
+Use a clip of 20 MiB or less that is under 5 minutes long, the Phase 1 limits.
+The script never prints the presigned URLs: they work as credentials for
+15 minutes.
 
 ## The test environment
 
