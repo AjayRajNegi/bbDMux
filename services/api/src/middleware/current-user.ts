@@ -5,18 +5,20 @@ import { type IdTokenVerifier, requireAuth, requireIdentity } from "./auth";
 import { userRateLimit } from "./rate-limit";
 
 /**
- * The middleware chain for routes that need a signed-in user: verify the token, apply the
- * per-user limit, then load the user. The limit sits between the two so a flood of bad
- * tokens never gets a key, and a user over budget never reaches the database. Built once
- * in `app.ts` (one limiter, one budget) and spread into each such route, so routes that
- * don't match still fall through to the 404 instead of demanding a token.
+ * Builds the middleware chain for routes that need a signed-in user: verify the token,
+ * apply the per-user limit, run the route's own `beforeUser` handlers, then load the user.
+ * The limits sit before the load so a flood of bad tokens never gets a key, and a user
+ * over budget never reaches the database. Built once in `app.ts` (one limiter, one budget)
+ * and called in each such route, so routes that don't match still fall through to the 404
+ * instead of demanding a token.
  */
-export function signedIn(deps: {
-	verifier: IdTokenVerifier;
-	db: Db;
-	logger: Logger;
-}): RequestHandler[] {
-	return [requireAuth(deps.verifier), userRateLimit(deps.logger), currentUser(deps.db)];
+export type SignedIn = (...beforeUser: RequestHandler[]) => RequestHandler[];
+
+export function signedIn(deps: { verifier: IdTokenVerifier; db: Db; logger: Logger }): SignedIn {
+	const auth = requireAuth(deps.verifier);
+	const limit = userRateLimit(deps.logger);
+	const user = currentUser(deps.db);
+	return (...beforeUser) => [auth, limit, ...beforeUser, user];
 }
 
 // Same pattern as the identity in `auth.ts`: typed, private, dropped with the request.

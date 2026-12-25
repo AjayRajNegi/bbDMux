@@ -10,6 +10,7 @@ import { ipRateLimit } from "./middleware/rate-limit";
 import { requestLogger } from "./middleware/request-logger";
 import { healthRoutes } from "./routes/health";
 import { meRoutes } from "./routes/me";
+import { videoRoutes } from "./routes/videos";
 import type { RawUploads } from "./storage/raw-uploads";
 
 export interface AppDeps {
@@ -18,12 +19,18 @@ export interface AppDeps {
 	/** `/healthz` must never touch it, so liveness doesn't depend on the database. */
 	db: Db;
 	verifier: IdTokenVerifier;
-	/** The raw bucket's multipart uploads; the video routes use it from Task 4.3. */
+	/** The raw bucket's multipart uploads, for the video routes. */
 	rawUploads: RawUploads;
 }
 
 /** Builds the Express app without listening, so tests can drive it directly. */
-export function createApp({ logger, corsAllowedOrigins, db, verifier }: AppDeps): Express {
+export function createApp({
+	logger,
+	corsAllowedOrigins,
+	db,
+	verifier,
+	rawUploads,
+}: AppDeps): Express {
 	const app = express();
 
 	app.disable("x-powered-by");
@@ -54,6 +61,7 @@ export function createApp({ logger, corsAllowedOrigins, db, verifier }: AppDeps)
 	app.use(healthRoutes());
 	const authenticated = signedIn({ verifier, db, logger });
 	app.use("/v1", meRoutes(authenticated));
+	app.use("/v1", videoRoutes({ signedIn: authenticated, db, rawUploads, logger }));
 
 	app.use(notFound);
 	app.use(handleError);
