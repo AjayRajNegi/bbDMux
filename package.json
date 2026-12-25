@@ -16,6 +16,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:integration": "turbo run test:integration --concurrency=1",
+    "test:aws": "turbo run test:aws --concurrency=1",
     "lint": "biome check .",
     "lint:ci": "biome ci .",
     "format": "biome check --write --unsafe .",

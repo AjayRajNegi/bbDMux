@@ -43,6 +43,7 @@ Turborepo runs before `typecheck`, `build` and `test`.
 | `bun typecheck` | Type-check every workspace, tests included |
 | `bun run test` | Run every workspace's unit tests once (see [Testing](#testing)) |
 | `bun run test:integration` | Run integration tests against a fresh Postgres (needs Docker, or `TEST_DATABASE_URL`) |
+| `bun run test:aws` | Run tests against the real AWS `test` environment (needs `TEST_RAW_BUCKET` and an AWS profile; see [AWS tests](#aws-tests)) |
 | `bun lint` | Run Biome checks |
 | `bun lint:ci` | Run Biome in CI mode |
 | `bun format` | Format and apply safe Biome fixes |
@@ -68,9 +69,10 @@ File conventions:
 
 - `*.test.ts` is a unit test. It needs no network, Docker or cloud, and runs in
   milliseconds.
-- `*.int.test.ts` is an integration test (Task 2.3 onwards). It may start
-  containers or call the `test` cloud environment. `bun run test` never runs
-  these.
+- `*.int.test.ts` is an integration test (Task 2.3 onwards). It starts a
+  Postgres container. `bun run test` never runs these.
+- `*.aws.test.ts` calls the real AWS `test` environment (Task 4.2 onwards). Only
+  `bun run test:aws` runs these.
 - Tests sit next to the code they test: `src/keys.ts` → `src/keys.test.ts`.
 
 ### Integration tests
@@ -100,6 +102,37 @@ createuser --superuser bbdmux                    # once; skip if the role exists
 createdb --owner bbdmux bbdmux_test              # once
 TEST_DATABASE_URL=postgresql://bbdmux@localhost:5432/bbdmux_test bun run test:integration
 ```
+
+### AWS tests
+
+`bun run test:aws` runs only `*.aws.test.ts`, against the **`test`** environment's
+resources, never `dev`: a dev worker would try to process the test objects.
+Apply `infra/terraform/environments/test` first, then:
+
+```sh
+AWS_PROFILE=<profile with the test environment's local policy> \
+AWS_REGION=us-east-1 \
+TEST_RAW_BUCKET=bbdmux-test-raw \
+bun run test:aws
+```
+
+The suite has two files. `storage/raw-uploads.aws.test.ts` tests the S3 adapter on its
+own. `routes/upload.aws.test.ts` is the end-to-end upload: it creates a video through the
+API, `PUT`s the parts to the presigned URLs, completes, and checks the S3 object and the
+row. It also checks the bucket's CORS preflight for the app origin. The end-to-end file
+needs the integration tests' Postgres too: Docker, or `TEST_DATABASE_URL` (see
+[Integration tests](#integration-tests)).
+
+Without `TEST_RAW_BUCKET` or `AWS_REGION` the run fails straight away with a message
+saying what's missing, rather than skipping. Each test uses a new
+`raw/<uuid>/source` key; leftover objects and uploads are removed by the bucket's
+lifecycle rules, and the S3 events they fire sit unread in the `test` queue until
+they expire. CI doesn't run these yet: it gets an AWS role in Module 9 (see the
+TODO in `.github/workflows/ci.yml`).
+
+The manual check against `dev`, a real clip through the API to the transcode queue, is
+[`scripts/dev-upload.sh`](scripts/dev-upload.sh). See step 8 of
+[`infra/terraform/README.md`](infra/terraform/README.md).
 
 ### Unit test rules
 

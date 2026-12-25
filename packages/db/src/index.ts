@@ -20,4 +20,6 @@ export {
 	type FeedPage,
 	findVideoById,
 	listReadyVideos,
+	type MarkUploadCompletedResult,
+	markUploadCompleted,
 } from "./videos";

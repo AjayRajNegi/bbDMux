@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app";
 import { createIdTokenVerifier } from "./middleware/auth";
 import { startServer, type TestServer } from "./testing/http";
+import { createFakeRawUploads } from "./testing/raw-uploads";
 import { createTestIssuer, TEST_CLIENT_ID, TEST_USER_POOL_ID } from "./testing/tokens";
 
 describe("createApp", () => {
@@ -25,7 +26,16 @@ describe("createApp", () => {
 			clientId: TEST_CLIENT_ID,
 			fetcher: issuer.fetcher,
 		});
-		server = await startServer(createApp({ logger, corsAllowedOrigins: [], db, verifier }));
+		server = await startServer(
+			createApp({
+				logger,
+				corsAllowedOrigins: [],
+				db,
+				verifier,
+				rawUploads: createFakeRawUploads(),
+				cdnBaseUrl: "https://cdn.example.com",
+			}),
+		);
 	});
 
 	afterAll(async () => {

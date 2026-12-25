@@ -4,6 +4,7 @@ import { createLogger } from "@bbdmux/shared/node";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../app";
 import { startServer, type TestServer } from "../testing/http";
+import { createFakeRawUploads } from "../testing/raw-uploads";
 import { createTestIssuer, TEST_CLIENT_ID, TEST_USER_POOL_ID } from "../testing/tokens";
 import { createIdTokenVerifier } from "./auth";
 import { IP_LIMIT_PER_MINUTE, USER_LIMIT_PER_MINUTE } from "./rate-limit";
@@ -29,7 +30,14 @@ describe("rate limits and CORS", () => {
 			fetcher: issuer.fetcher,
 		});
 		server = await startServer(
-			createApp({ logger, corsAllowedOrigins: [APP_ORIGIN], db, verifier }),
+			createApp({
+				logger,
+				corsAllowedOrigins: [APP_ORIGIN],
+				db,
+				verifier,
+				rawUploads: createFakeRawUploads(),
+				cdnBaseUrl: "https://cdn.example.com",
+			}),
 		);
 	});
 
