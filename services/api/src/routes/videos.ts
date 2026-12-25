@@ -1,4 +1,4 @@
-import { createVideo, type Db, findVideoById } from "@bbdmux/db";
+import { createVideo, type Db, findVideoById, markUploadCompleted, type Video } from "@bbdmux/db";
 import {
 	type CreateVideoResponse,
 	createVideoRequestSchema,
@@ -14,7 +14,9 @@ import { Router } from "express";
 import { AppError } from "../errors";
 import { requireUser, type SignedIn } from "../middleware/current-user";
 import { uploadRateLimit } from "../middleware/rate-limit";
+import { oneAtATime } from "../one-at-a-time";
 import type { RawUploads } from "../storage/raw-uploads";
+import { checkUploadedParts } from "../upload-parts";
 import { parseBody, parseParams } from "../validation";
 import { toVideoResponse } from "../video-response";
 
@@ -81,5 +83,78 @@ export function videoRoutes(deps: {
 		res.json(body);
 	});
 
+	// Concurrent `/complete` calls for one video run in turn, so the second sees the first's
+	// `markUploadCompleted` and answers 202 without calling S3 again.
+	const perVideo = oneAtATime();
+
+	/**
+	 * `POST /v1/videos/:id/complete`: turns the uploaded parts into `raw/<id>/source`, whose
+	 * S3 event starts processing (TDD ADR-1). Safe to retry: once done, it answers 202 again.
+	 */
+	router.post("/videos/:id/complete", ...signedIn(), async (req, res) => {
+		const user = requireUser(req);
+		const { id } = parseParams(videoIdParamsSchema, req);
+
+		const video = await perVideo(id, async () => {
+			const found = await findVideoById(db, id);
+			if (found === null) {
+				throw new AppError("NOT_FOUND", "Video not found");
+			}
+			// Not 404: `GET /v1/videos/:id` already shows that the video exists.
+			if (found.ownerId !== user.id) {
+				throw new AppError("FORBIDDEN", "Only the uploader can complete this upload");
+			}
+			return finishUpload(found);
+		});
+
+		const body: VideoResponse = toVideoResponse(video, cdnBaseUrl);
+		res.status(202).json(body);
+	});
+
+	/** Completes the upload unless it already was. Returns the video to show the client. */
+	async function finishUpload(video: Video): Promise<Video> {
+		const uploadId = pendingUploadId(video);
+		if (uploadId === null) {
+			return video;
+		}
+
+		const listed = await rawUploads.listParts(video.sourceKey, uploadId);
+		if (listed.kind === "no-such-upload") {
+			return completedElsewhere(video.id);
+		}
+		const check = checkUploadedParts(video.sizeBytes, listed.parts);
+		if (check.kind === "incomplete") {
+			// 409, not 400: the request is fine, the upload isn't. Upload the parts and retry.
+			throw new AppError("CONFLICT", "Some parts are missing or the wrong size", check.problems);
+		}
+
+		const completed = await rawUploads.complete(video.sourceKey, uploadId, check.parts);
+		if (completed.kind === "no-such-upload") {
+			return completedElsewhere(video.id);
+		}
+		await markUploadCompleted(db, { id: video.id, uploadId });
+		return video;
+	}
+
+	/**
+	 * S3 no longer knows the upload. If the row now says it was completed (another request
+	 * or the worker got there first), that is success. Otherwise it expired or was aborted.
+	 */
+	async function completedElsewhere(id: string): Promise<Video> {
+		const video = await findVideoById(db, id);
+		if (video !== null && pendingUploadId(video) === null) {
+			return video;
+		}
+		throw new AppError("CONFLICT", "Upload expired or was aborted; create a new video");
+	}
+
 	return router;
+}
+
+/**
+ * The upload still to complete, or null when there is none: `upload_id` is cleared on
+ * completion, and any status past PENDING_UPLOAD means the worker already has the object.
+ */
+function pendingUploadId(video: Video): string | null {
+	return video.status === "PENDING_UPLOAD" ? video.uploadId : null;
 }

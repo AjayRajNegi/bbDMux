@@ -140,9 +140,11 @@ The storage saving grows by about $90K/month for each month of stored renditions
 
 **`POST /v1/videos/:id/complete`**
 
-- No request body. The API calls `ListParts` and treats S3 as the source of truth, rather than trusting client-supplied ETags. This also avoids having to expose the `ETag` header through CORS.
-- It verifies that the part sizes sum to the declared `sizeBytes`, then calls `CompleteMultipartUpload`.
-- Idempotent: if the object already exists, it returns 202 again.
+- No request body. Only the owner may call it; anyone else gets 403. The API calls `ListParts` and treats S3 as the source of truth, rather than trusting client-supplied ETags. This also avoids having to expose the `ETag` header through CORS.
+- It verifies that every planned part is there at exactly its planned size, then calls `CompleteMultipartUpload` and clears `upload_id`.
+- Idempotent: a NULL `upload_id`, or any status past `PENDING_UPLOAD`, means the upload is already complete, and the API returns 202 again without calling S3. The API can't check the object itself, because it has no read access to `raw/*` (§10).
+- 409 `CONFLICT` when parts are missing or the wrong size (`details` names them; upload them and retry), or when S3 no longer knows the upload and the row is still pending (it expired or was aborted; create a new video).
+- Response: `202 Accepted` with the video, as `GET /v1/videos/:id` returns it.
 
 **Cross-cutting:** JSON schemas shared between API and web via a common package (zod), consistent error shape, and basic per-IP and per-user rate limiting (in-process for now): 300 requests per minute per IP on `/v1`, 60 per minute per signed-in user, 429 `RATE_LIMITED` with `Retry-After` over either. CORS grants only the app origin, for `GET` and `POST` with `Authorization` and `Content-Type`.
 
@@ -168,7 +170,7 @@ CREATE TABLE videos (
   status          video_status NOT NULL DEFAULT 'PENDING_UPLOAD',
   content_type    text NOT NULL,
   size_bytes      bigint NOT NULL,
-  upload_id       text,                        -- S3 multipart upload id
+  upload_id       text,                        -- S3 multipart upload id; NULL once completed
   source_key      text NOT NULL,               -- raw/{id}/source
   hls_master_key  text,                        -- hls/{id}/master.m3u8
   duration_ms     integer,
@@ -413,6 +415,7 @@ Write the failing test first at each milestone.
 **v0.6 (25 Dec 2026)**
 
 - **`POST /v1/videos` (§4, §6).** Returns `201 Created`. §4 step 1 now lists the S3 call before the insert, matching v0.4. An insert failure aborts the started upload. A per-user limit of 20 uploads an hour applies to this route only (Task 4.3).
+- **`POST /v1/videos/:id/complete` (§6, §7).** A NULL `upload_id` records a completed upload, instead of checking the object with `HeadObject`. 403 for anyone but the owner, and 409 `CONFLICT` for missing or wrong-sized parts and for an expired upload (Task 4.5).
 
 **v0.5 (23 Dec 2026)**
 

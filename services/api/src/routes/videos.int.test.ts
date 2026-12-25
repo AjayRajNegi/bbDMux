@@ -13,6 +13,7 @@ import {
 	MIB,
 	newVideoId,
 	PART_SIZE_BYTES,
+	planParts,
 	videoResponseSchema,
 } from "@bbdmux/shared";
 import { createLogger } from "@bbdmux/shared/node";
@@ -235,5 +236,151 @@ describe("GET /v1/videos/:id", () => {
 
 		expect(status).toBe(404);
 		expect(apiErrorResponseSchema.parse(body).error.code).toBe("NOT_FOUND");
+	});
+});
+
+describe("POST /v1/videos/:id/complete", () => {
+	async function complete(id: string, sub?: string) {
+		if (server === undefined) throw new Error("no server");
+		const response = await fetch(`${server.baseUrl}/v1/videos/${id}/complete`, {
+			method: "POST",
+			headers: { authorization: `Bearer ${issuer.idToken(sub === undefined ? {} : { sub })}` },
+		});
+		return { status: response.status, body: await response.json() };
+	}
+
+	/** Creates a 12 MiB video through the API and returns its ID and the fake's upload ID. */
+	async function startedVideo() {
+		const created = createVideoResponseSchema.parse((await createVideo(validBody)).body);
+		return { id: created.videoId, uploadId: startedUpload().uploadId };
+	}
+
+	/** Pretends the browser uploaded every planned part except `skip`. */
+	function uploadParts(uploadId: string, skip?: number) {
+		for (const part of planParts(validBody.sizeBytes)) {
+			if (part.partNumber !== skip) fake.uploadPart(uploadId, part.partNumber, part.sizeBytes);
+		}
+	}
+
+	const completeCalls = () => fake.calls.filter((call) => call.op === "complete");
+
+	it("completes the upload with the parts in order, clears upload_id, and returns 202", async () => {
+		const { id, uploadId } = await startedVideo();
+		uploadParts(uploadId);
+
+		const { status, body } = await complete(id);
+
+		expect(status).toBe(202);
+		expect(videoResponseSchema.parse(body)).toMatchObject({ id, status: "PENDING_UPLOAD" });
+		const calls = completeCalls();
+		expect(calls).toHaveLength(1);
+		expect(calls[0]?.op === "complete" && calls[0].parts.map((p) => p.partNumber)).toEqual([
+			1, 2, 3,
+		]);
+		expect(await db.video.findUniqueOrThrow({ where: { id } })).toMatchObject({ uploadId: null });
+	});
+
+	it("returns 202 again on a retry, without calling S3", async () => {
+		const { id, uploadId } = await startedVideo();
+		uploadParts(uploadId);
+		await complete(id);
+		const callsBefore = fake.calls.length;
+
+		const { status } = await complete(id);
+
+		expect(status).toBe(202);
+		expect(fake.calls).toHaveLength(callsBefore);
+	});
+
+	it("returns 409 CONFLICT naming a missing last part, and leaves the row unchanged", async () => {
+		const { id, uploadId } = await startedVideo();
+		uploadParts(uploadId, 3);
+
+		const { status, body } = await complete(id);
+
+		expect(status).toBe(409);
+		const { error } = apiErrorResponseSchema.parse(body);
+		expect(error.code).toBe("CONFLICT");
+		expect(error.details).toEqual([{ path: "parts.3", message: "Part 3 has not been uploaded" }]);
+		expect(completeCalls()).toEqual([]);
+		expect(await db.video.findUniqueOrThrow({ where: { id } })).toMatchObject({
+			status: "PENDING_UPLOAD",
+			uploadId,
+		});
+	});
+
+	it("returns 409 CONFLICT for a part of the wrong size", async () => {
+		const { id, uploadId } = await startedVideo();
+		uploadParts(uploadId);
+		fake.uploadPart(uploadId, 2, PART_SIZE_BYTES - 1);
+
+		const { status, body } = await complete(id);
+
+		expect(status).toBe(409);
+		expect(apiErrorResponseSchema.parse(body).error.details?.[0]?.path).toBe("parts.2");
+		expect(completeCalls()).toEqual([]);
+		expect(await db.video.findUniqueOrThrow({ where: { id } })).toMatchObject({ uploadId });
+	});
+
+	it("returns 403 FORBIDDEN to another user", async () => {
+		const { id, uploadId } = await startedVideo();
+		uploadParts(uploadId);
+
+		const { status, body } = await complete(id, "someone-else");
+
+		expect(status).toBe(403);
+		expect(apiErrorResponseSchema.parse(body).error.code).toBe("FORBIDDEN");
+		expect(completeCalls()).toEqual([]);
+	});
+
+	it("returns 404 NOT_FOUND for an unknown ID", async () => {
+		const { status } = await complete(newVideoId());
+
+		expect(status).toBe(404);
+	});
+
+	it("returns 202 without calling S3 when the worker already moved the video to PROCESSING", async () => {
+		const { id } = await startedVideo();
+		await startProcessing(db, id);
+		const callsBefore = fake.calls.length;
+
+		const { status, body } = await complete(id);
+
+		expect(status).toBe(202);
+		expect(videoResponseSchema.parse(body)).toMatchObject({ status: "PROCESSING" });
+		expect(fake.calls).toHaveLength(callsBefore);
+	});
+
+	it("returns 409 CONFLICT when S3 no longer knows the upload and the row is still pending", async () => {
+		const { id, uploadId } = await startedVideo();
+		await fake.abort(`raw/${id}/source`, uploadId);
+
+		const { status, body } = await complete(id);
+
+		expect(status).toBe(409);
+		expect(apiErrorResponseSchema.parse(body).error.message).toBe(
+			"Upload expired or was aborted; create a new video",
+		);
+	});
+
+	it("answers two concurrent calls with 202 each, completing in S3 once", async () => {
+		// S3's complete returns late, so the first call's database update lands well after
+		// the upload is gone from S3: without serializing, the second call would see the
+		// upload missing and the row still pending, and answer 409.
+		await serve({
+			...fake,
+			complete: async (key, uploadId, parts) => {
+				const result = await fake.complete(key, uploadId, parts);
+				await new Promise((resolve) => setTimeout(resolve, 200));
+				return result;
+			},
+		});
+		const { id, uploadId } = await startedVideo();
+		uploadParts(uploadId);
+
+		const [a, b] = await Promise.all([complete(id), complete(id)]);
+
+		expect([a.status, b.status]).toEqual([202, 202]);
+		expect(completeCalls()).toHaveLength(1);
 	});
 });

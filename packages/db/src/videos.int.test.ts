@@ -2,8 +2,15 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { closeDb } from "./client";
 import { createTestDb, resetDb } from "./testing";
+import { startProcessing } from "./transitions";
 import { upsertUserByCognitoSub } from "./users";
-import { createVideo, type FeedCursor, findVideoById, listReadyVideos } from "./videos";
+import {
+	createVideo,
+	type FeedCursor,
+	findVideoById,
+	listReadyVideos,
+	markUploadCompleted,
+} from "./videos";
 
 const db = createTestDb();
 let ownerId: string;
@@ -138,5 +145,37 @@ describe("listReadyVideos", () => {
 
 		expect(page.videos).toHaveLength(2);
 		expect(page.next).toBeNull();
+	});
+});
+
+describe("markUploadCompleted", () => {
+	it("clears upload_id once, and leaves status alone", async () => {
+		const { id } = await createVideo(db, newVideoInput());
+
+		const first = await markUploadCompleted(db, { id, uploadId: "upload-1" });
+		const second = await markUploadCompleted(db, { id, uploadId: "upload-1" });
+
+		expect(first).toEqual({ kind: "completed" });
+		expect(second).toEqual({ kind: "already-completed" });
+		expect(await findVideoById(db, id)).toMatchObject({ status: "PENDING_UPLOAD", uploadId: null });
+	});
+
+	it("changes nothing for another upload ID", async () => {
+		const { id } = await createVideo(db, newVideoInput());
+
+		const result = await markUploadCompleted(db, { id, uploadId: "upload-2" });
+
+		expect(result).toEqual({ kind: "already-completed" });
+		expect(await findVideoById(db, id)).toMatchObject({ uploadId: "upload-1" });
+	});
+
+	it("keeps the worker's PROCESSING status when the S3 event won the race", async () => {
+		const { id } = await createVideo(db, newVideoInput());
+		await startProcessing(db, id);
+
+		const result = await markUploadCompleted(db, { id, uploadId: "upload-1" });
+
+		expect(result).toEqual({ kind: "completed" });
+		expect(await findVideoById(db, id)).toMatchObject({ status: "PROCESSING", uploadId: null });
 	});
 });

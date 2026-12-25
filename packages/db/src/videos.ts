@@ -40,6 +40,26 @@ export async function createVideo(db: Db, input: CreateVideoInput): Promise<Vide
 	return toVideo(row);
 }
 
+export type MarkUploadCompletedResult = { kind: "completed" } | { kind: "already-completed" };
+
+/**
+ * Records that the S3 upload `uploadId` was completed, by clearing `upload_id`: a NULL
+ * `upload_id` is the database's record of a finished upload. The API can't check the
+ * object itself (no read access to `raw/*`, TDD §10). Conditional on the current upload ID,
+ * so a second call changes nothing. Leaves `status` alone: only the worker moves it, and
+ * it may already have (the S3 event can beat this update).
+ */
+export async function markUploadCompleted(
+	db: Db,
+	{ id, uploadId }: { id: string; uploadId: string },
+): Promise<MarkUploadCompletedResult> {
+	const { count } = await db.video.updateMany({
+		where: { id, uploadId },
+		data: { uploadId: null },
+	});
+	return count === 1 ? { kind: "completed" } : { kind: "already-completed" };
+}
+
 export async function findVideoById(db: Db, id: string): Promise<Video | null> {
 	const row = await db.video.findUnique({ where: { id } });
 	return row === null ? null : toVideo(row);
